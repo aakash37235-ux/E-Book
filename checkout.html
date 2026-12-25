@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout — Medhira E-Book Store</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Complete a fake demo checkout to save sample ebooks to My Library. No real payment or money is taken.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1 class="page-title">Demo Checkout</h1>
+      <p class="page-subtitle">No real payment is connected — clicking the payment button only saves your books into My Library as a sample purchase.</p>
+    </div>
+
+    <div class="warning-box" role="alert">
+      <span id="warn-icon"></span>
+      <div>
+        <strong>Fake payment preview only — no money is taken.</strong>
+        Enter any sample name, email, and address to test the checkout flow. Never enter card numbers, UPI PINs, or bank details.
+      </div>
+    </div>
+
+    <div id="checkout-root"></div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="data/books.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      renderSiteHeader("cart");
+      renderSiteFooter();
+      document.getElementById("warn-icon").innerHTML = getSvgIcon("shield");
+
+      const root = document.getElementById("checkout-root");
+      const books = getCartIds().map(getBookById).filter(Boolean);
+      const currentUser = getCurrentUser();
+
+      if (books.length === 0) {
+        root.innerHTML =
+          '<div class="empty-state">' +
+            '<h2>Nothing to check out yet</h2>' +
+            '<p>Add at least one sample ebook to your cart first.</p>' +
+            '<a href="index.html" class="btn btn-primary btn-lg">Browse E-Books</a>' +
+          '</div>';
+        return;
+      }
+
+      let totalMrp = 0;
+      let totalPrice = 0;
+      books.forEach(function (b) {
+        totalMrp += b.mrp;
+        totalPrice += b.price;
+      });
+      const savings = Math.max(0, totalMrp - totalPrice);
+
+      const summaryItemsHtml = books.map(function (b) {
+        return (
+          '<div class="checkout-mini-item">' +
+            '<span>' + escapeHtml(b.title) + '</span>' +
+            '<strong>' + formatRupees(b.price) + '</strong>' +
+          '</div>'
+        );
+      }).join("");
+
+      const guestNoticeHtml = currentUser
+        ? ""
+        : (
+            '<div class="info-box">' +
+              'Your pending cart stays saved even if you reload this page. ' +
+              '<a href="account.html?next=checkout.html" style="text-decoration: underline; font-weight: 700;">Sign in or create an account first</a> ' +
+              'to attach this sample purchase to a profile, or continue below as a guest.' +
+            '</div>'
+          );
+
+      root.innerHTML =
+        guestNoticeHtml +
+        '<div class="two-col-layout">' +
+          '<section class="panel">' +
+            '<h2 class="section-title" style="font-size: 1.28rem; margin-bottom: 16px;">Reader Details</h2>' +
+            '<div id="checkout-error"></div>' +
+            '<form id="checkout-form" novalidate>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="co-name">Full Name</label>' +
+                '<input class="form-input" type="text" id="co-name" name="name" placeholder="e.g. Arjun Verma" value="' + escapeHtml(currentUser ? currentUser.name : "") + '" required>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="co-email">Email</label>' +
+                '<input class="form-input" type="email" id="co-email" name="email" placeholder="e.g. arjun@example.com" value="' + escapeHtml(currentUser ? currentUser.email : "") + '" required>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="co-address">Address (for sample receipt)</label>' +
+                '<textarea class="form-textarea" id="co-address" name="address" placeholder="e.g. 14 Lake View Road, Chennai, Tamil Nadu 600004" required></textarea>' +
+              '</div>' +
+              '<button type="submit" class="btn btn-primary btn-lg btn-block" id="fake-pay-btn">' +
+                'Complete Demo Payment — ' + formatRupees(totalPrice) + ' (No Real Money)' +
+              '</button>' +
+              '<p style="font-size: 0.82rem; color: var(--ink-muted); margin-top: 10px; text-align: center;">' +
+                'Demo button only. Adds ' + books.length + (books.length === 1 ? " book" : " books") + ' straight into My Library as a sample purchase.' +
+              '</p>' +
+            '</form>' +
+          '</section>' +
+
+          '<aside class="panel">' +
+            '<h2 class="section-title" style="font-size: 1.25rem; margin-bottom: 12px;">Order Summary</h2>' +
+            summaryItemsHtml +
+            '<div class="summary-row" style="margin-top: 10px;">' +
+              '<span>Total MRP</span>' +
+              '<span>' + formatRupees(totalMrp) + '</span>' +
+            '</div>' +
+            '<div class="summary-row is-savings">' +
+              '<span>Discount savings</span>' +
+              '<span>−' + formatRupees(savings) + '</span>' +
+            '</div>' +
+            '<div class="summary-row is-total">' +
+              '<span>Demo Payable</span>' +
+              '<span>' + formatRupees(totalPrice) + '</span>' +
+            '</div>' +
+            '<a href="cart.html" class="btn btn-ghost btn-block" style="margin-top: 10px;">Back to Cart</a>' +
+          '</aside>' +
+        '</div>';
+
+      document.getElementById("checkout-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        const name = document.getElementById("co-name").value.trim();
+        const email = document.getElementById("co-email").value.trim();
+        const address = document.getElementById("co-address").value.trim();
+        const errorBox = document.getElementById("checkout-error");
+
+        if (!name || !email || email.indexOf("@") === -1 || !address) {
+          errorBox.innerHTML = '<div class="form-message is-error">Please enter your name, a valid email, and an address to complete this sample order.</div>';
+          return;
+        }
+
+        errorBox.innerHTML = "";
+        const purchasedIds = books.map(function (b) { return b.id; });
+        const result = addBooksToLibrary(purchasedIds, { name: name, email: email, address: address });
+        if (!result.ok) {
+          errorBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(result.message) + '</div>';
+          return;
+        }
+        const cartCleared = clearCart();
+        renderSiteHeader("library");
+
+        const extraWarn = result.warning || (!cartCleared ? "Book saved, but your cart could not be cleared in browser storage." : "");
+
+        root.innerHTML =
+          '<div class="confirm-card">' +
+            '<span class="sample-badge">Sample purchase complete</span>' +
+            '<h2 class="confirm-title">Added to My Library!</h2>' +
+            (extraWarn ? '<div class="form-message is-error" role="alert">' + escapeHtml(extraWarn) + '</div>' : '') +
+            '<p style="color: var(--ink-secondary); margin-bottom: 14px;">' +
+              'Thank you, <strong>' + escapeHtml(name) + '</strong>. Order reference <strong>' + escapeHtml(result.orderId) + '</strong> was recorded in your browser only. ' +
+              '<strong>No real payment was taken.</strong>' +
+            '</p>' +
+            '<div class="info-box">' +
+              '<strong>Saved books:</strong> ' + books.map(function (b) { return escapeHtml(b.title); }).join(", ") +
+            '</div>' +
+            '<div class="detail-actions">' +
+              '<a href="library.html" class="btn btn-forest btn-lg" id="go-to-library-btn">Open My Library</a>' +
+              '<a href="index.html" class="btn btn-secondary btn-lg">Back to Store</a>' +
+            '</div>' +
+          '</div>';
+      });
+    })();
+  </script>
+</body>
+</html>

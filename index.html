@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Medhira — Indian E-Book Store (Stage 1 Preview)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Discover original sample ebooks across Fiction, Business/Money, Self-Help, Children's books, and Regional language books from independent Indian sellers.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main>
+    <!-- 1. Top Hero Banner -->
+    <section class="hero-section" aria-label="Featured bookstore banner">
+      <div class="container">
+        <div class="hero-card">
+          <img src="assets/hero-banner.jpg" alt="Warm sunlit Indian reading corner with stacked books and a cup of chai" class="hero-bg-img">
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-content">
+            <p class="hero-eyebrow">Independent Indian E-Book Store</p>
+            <h1 class="hero-title">Good reads for quiet mornings and curious minds.</h1>
+            <p class="hero-subtitle">Browse 12 original sample ebooks from independent Indian sellers — read 3 free sample pages before you add a book to your library.</p>
+            <div class="hero-actions">
+              <a href="#trending" class="btn btn-primary btn-lg" id="hero-browse-btn">Browse E-Books</a>
+              <a href="#categories" class="btn btn-secondary btn-lg" id="hero-categories-btn">Explore Categories</a>
+            </div>
+            <div class="hero-meta">
+              <span>12 Sample E-Books</span>
+              <span>Instant Browser Library</span>
+              <span>ePub &amp; PDF Formats</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Simple Search Bar -->
+        <div class="search-bar-wrap" role="search">
+          <span id="search-icon-slot" aria-hidden="true"></span>
+          <input
+            type="search"
+            id="book-search-input"
+            class="search-input"
+            placeholder="Search by book title, author, seller, or city..."
+            aria-label="Search ebooks"
+          >
+          <button type="button" class="btn btn-ghost" id="clear-search-btn" hidden>Clear</button>
+        </div>
+
+        <!-- Filtered View (shown only when searching or tapping a category tile) -->
+        <div id="filtered-results-section" hidden>
+          <div class="active-filter-banner">
+            <div>
+              <strong id="filtered-heading">Filtered Books</strong>
+              <span class="section-count" id="filtered-count"></span>
+            </div>
+            <button type="button" class="btn btn-secondary" id="reset-filter-btn">Show All Shelves</button>
+          </div>
+          <div class="book-grid" id="filtered-grid" style="margin-top: 18px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="shelves-wrapper">
+      <!-- 2. Now Trending -->
+      <section class="store-section" id="trending">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Now Trending</h2>
+              <p class="section-desc">Fresh stories and practical guides readers are opening today.</p>
+            </div>
+            <span class="section-count">3 books</span>
+          </div>
+          <div class="book-grid" id="grid-trending"></div>
+        </div>
+      </section>
+
+      <!-- 3. Best Sellers -->
+      <section class="store-section" id="bestsellers">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Best Sellers</h2>
+              <p class="section-desc">Most-loved sample picks from readers across India.</p>
+            </div>
+            <span class="section-count">3 books</span>
+          </div>
+          <div class="book-grid" id="grid-bestsellers"></div>
+        </div>
+      </section>
+
+      <!-- 4. New Arrivals -->
+      <section class="store-section" id="new-arrivals">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">New Arrivals</h2>
+              <p class="section-desc">Recently added releases, including bilingual and children's reads.</p>
+            </div>
+            <span class="section-count">3 books</span>
+          </div>
+          <div class="book-grid" id="grid-new"></div>
+        </div>
+      </section>
+
+      <!-- 5. Award Winners -->
+      <section class="store-section" id="award-winners">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Award Winners</h2>
+              <p class="section-desc">Standout sample editions celebrated for craft and clarity.</p>
+            </div>
+            <span class="section-count">3 books</span>
+          </div>
+          <div class="book-grid" id="grid-awards"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 6. Category Tiles -->
+    <section class="store-section" id="categories">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Browse by Category</h2>
+            <p class="section-desc">Tap any tile to view matching ebooks.</p>
+          </div>
+          <span class="section-count">5 categories</span>
+        </div>
+        <div class="category-grid" id="category-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="data/books.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      renderSiteHeader("home");
+      renderSiteFooter();
+
+      const searchIconSlot = document.getElementById("search-icon-slot");
+      if (searchIconSlot) searchIconSlot.innerHTML = getSvgIcon("search");
+
+      function renderShelf(shelfKey, targetId) {
+        const container = document.getElementById(targetId);
+        if (!container) return;
+        const books = getBooksByShelf(shelfKey);
+        container.innerHTML = books.map(renderBookCardHtml).join("");
+      }
+
+      renderShelf("trending", "grid-trending");
+      renderShelf("bestsellers", "grid-bestsellers");
+      renderShelf("new", "grid-new");
+      renderShelf("awards", "grid-awards");
+
+      const categoryGrid = document.getElementById("category-grid");
+      const filteredSection = document.getElementById("filtered-results-section");
+      const filteredHeading = document.getElementById("filtered-heading");
+      const filteredCount = document.getElementById("filtered-count");
+      const filteredGrid = document.getElementById("filtered-grid");
+      const shelvesWrapper = document.getElementById("shelves-wrapper");
+      const searchInput = document.getElementById("book-search-input");
+      const clearSearchBtn = document.getElementById("clear-search-btn");
+      const resetFilterBtn = document.getElementById("reset-filter-btn");
+
+      let activeCategory = "";
+
+      function renderCategoryTiles() {
+        categoryGrid.innerHTML = STORE_CATEGORIES.map(function (cat) {
+          const count = getBooksByCategory(cat.id).length;
+          const isSelected = activeCategory === cat.id;
+          return (
+            '<button type="button" class="category-tile' + (isSelected ? " is-selected" : "") + '" ' +
+              'data-category="' + escapeHtml(cat.id) + '" ' +
+              'style="--tile-bg: ' + escapeHtml(cat.bg) + '; --tile-accent: ' + escapeHtml(cat.accent) + ';">' +
+              '<span class="category-icon">' + getSvgIcon(cat.icon) + '</span>' +
+              '<span class="category-name">' + escapeHtml(cat.label) + '</span>' +
+              '<span class="category-sub">' + escapeHtml(cat.subtitle) + '</span>' +
+              '<span class="category-count">' + count + (count === 1 ? " book" : " books") + '</span>' +
+            '</button>'
+          );
+        }).join("");
+
+        categoryGrid.querySelectorAll(".category-tile").forEach(function (tile) {
+          tile.addEventListener("click", function () {
+            const picked = tile.getAttribute("data-category");
+            activeCategory = activeCategory === picked ? "" : picked;
+            applyFilters(true);
+          });
+        });
+      }
+
+      function applyFilters(shouldScroll) {
+        const query = searchInput.value.trim().toLowerCase();
+        clearSearchBtn.hidden = query.length === 0;
+
+        if (!query && !activeCategory) {
+          filteredSection.hidden = true;
+          filteredGrid.innerHTML = "";
+          shelvesWrapper.hidden = false;
+          renderCategoryTiles();
+          return;
+        }
+
+        const matches = STORE_BOOKS.filter(function (book) {
+          const matchesCat = !activeCategory || book.category === activeCategory;
+          if (!matchesCat) return false;
+          if (!query) return true;
+          const haystack = [
+            book.title,
+            book.author,
+            book.category,
+            book.seller.name,
+            book.seller.city,
+            book.language
+          ].join(" ").toLowerCase();
+          return haystack.indexOf(query) !== -1;
+        });
+
+        shelvesWrapper.hidden = true;
+        filteredSection.hidden = false;
+
+        if (activeCategory && query) {
+          filteredHeading.textContent = activeCategory + ' — results for "' + searchInput.value.trim() + '"';
+        } else if (activeCategory) {
+          filteredHeading.textContent = activeCategory;
+        } else {
+          filteredHeading.textContent = 'Search results for "' + searchInput.value.trim() + '"';
+        }
+
+        filteredCount.textContent = " · " + matches.length + (matches.length === 1 ? " book" : " books");
+
+        if (matches.length === 0) {
+          filteredGrid.innerHTML =
+            '<div class="empty-state" style="grid-column: 1 / -1; margin-bottom: 0;">' +
+              '<h2>No matching ebooks found</h2>' +
+              '<p>Try a simpler word or clear the filter to browse all 12 sample books.</p>' +
+            '</div>';
+        } else {
+          filteredGrid.innerHTML = matches.map(renderBookCardHtml).join("");
+        }
+
+        renderCategoryTiles();
+
+        if (shouldScroll) {
+          filteredSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      searchInput.addEventListener("input", function () {
+        applyFilters(false);
+      });
+
+      clearSearchBtn.addEventListener("click", function () {
+        searchInput.value = "";
+        applyFilters(false);
+      });
+
+      resetFilterBtn.addEventListener("click", function () {
+        searchInput.value = "";
+        activeCategory = "";
+        applyFilters(false);
+      });
+
+      renderCategoryTiles();
+    })();
+  </script>
+</body>
+</html>
