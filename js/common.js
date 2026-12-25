@@ -73,6 +73,7 @@ function renderSiteHeader(activePage) {
         '<nav class="main-nav" aria-label="Main navigation">' +
           '<a href="index.html" class="nav-link' + (activePage === "home" ? " is-active" : "") + '">Home</a>' +
           '<a href="index.html#categories" class="nav-link">Categories</a>' +
+          '<a href="help.html" class="nav-link' + (activePage === "help" ? " is-active" : "") + '">Help</a>' +
           '<a href="library.html" class="nav-link' + (activePage === "library" ? " is-active" : "") + '">' +
             '<span>My Library</span>' +
             (libraryCount > 0 ? '<span class="nav-pill">' + libraryCount + '</span>' : '') +
@@ -123,11 +124,16 @@ function renderSiteFooter() {
           '<li><a href="library.html">My Library</a></li>' +
           '<li><a href="cart.html">Shopping Cart</a></li>' +
           '<li><a href="checkout.html">Demo Checkout</a></li>' +
+          '<li><a href="help.html">Help &amp; Contact</a></li>' +
         '</ul>' +
       '</div>' +
       '<div>' +
-        '<h3 class="footer-heading">Preview Notice</h3>' +
-        '<p class="footer-note">All 12 books, prices, and seller ratings (except seller AKASH-001) are invented sample data for testing.</p>' +
+        '<h3 class="footer-heading">Store Owner</h3>' +
+        '<ul class="footer-links">' +
+          '<li><a href="admin.html">Admin (AKASH-001)</a></li>' +
+          '<li><a href="go-live.html">Go-Live Checklist</a></li>' +
+        '</ul>' +
+        '<p class="footer-note" style="margin-top: 10px;">All 12 sample books and seller ratings (except AKASH-001) are invented for preview.</p>' +
       '</div>' +
     '</div>' +
     '<div class="footer-bottom">' +
