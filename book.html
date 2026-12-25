@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book Details — Panna E-Book Store</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Read 3 free sample pages, view seller details, format, and rupee pricing on Panna E-Book Store.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main class="container">
+    <nav class="breadcrumb" aria-label="Breadcrumb" id="breadcrumb"></nav>
+    <div id="book-detail-root"></div>
+    <section class="sample-section" id="sample-reader-root" aria-label="Free sample pages"></section>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="data/books.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      renderSiteHeader("home");
+      renderSiteFooter();
+
+      const params = new URLSearchParams(window.location.search);
+      const bookId = params.get("id") || "b01";
+      const book = getBookById(bookId);
+
+      const breadcrumbEl = document.getElementById("breadcrumb");
+      const detailRoot = document.getElementById("book-detail-root");
+      const readerRoot = document.getElementById("sample-reader-root");
+
+      if (!book) {
+        breadcrumbEl.innerHTML = '<a href="index.html">Home</a> <span>/</span> <span>Book not found</span>';
+        detailRoot.innerHTML =
+          '<div class="empty-state">' +
+            '<h2>Book not found</h2>' +
+            '<p>Please return to the store home page and pick one of our 12 sample ebooks.</p>' +
+            '<a href="index.html" class="btn btn-primary">Back to Home</a>' +
+          '</div>';
+        return;
+      }
+
+      document.title = book.title + " — Panna E-Book Store";
+      const savings = Math.max(0, book.mrp - book.price);
+      const owned = isBookInLibrary(book.id);
+      const inCart = getCartIds().indexOf(book.id) !== -1;
+
+      breadcrumbEl.innerHTML =
+        '<a href="index.html">Home</a>' +
+        '<span>/</span>' +
+        '<span>' + escapeHtml(book.category) + '</span>' +
+        '<span>/</span>' +
+        '<span>' + escapeHtml(book.title) + '</span>';
+
+      const sellerBlockHtml = book.seller.isNew
+        ? (
+            '<div class="seller-card">' +
+              '<div class="seller-card-head">Sold by</div>' +
+              '<div class="seller-name">' + escapeHtml(book.seller.name) + '</div>' +
+              '<div class="seller-meta-row">' +
+                '<span class="seller-badge">' + escapeHtml(book.seller.badge) + '</span>' +
+                '<span>Seller ID: <strong>' + escapeHtml(book.seller.sellerId) + '</strong></span>' +
+                '<span>' + escapeHtml(book.seller.city) + '</span>' +
+              '</div>' +
+            '</div>'
+          )
+        : (
+            '<div class="seller-card">' +
+              '<div class="seller-card-head">Sold by</div>' +
+              '<div class="seller-name">' + escapeHtml(book.seller.name) + '</div>' +
+              '<div class="seller-meta-row">' +
+                '<span class="seller-rating">' + getSvgIcon("star") + ' ' + escapeHtml(book.seller.rating) + ' (' + escapeHtml(book.seller.ratingCount) + ' ratings)</span>' +
+                '<span>' + escapeHtml(book.seller.city) + '</span>' +
+              '</div>' +
+            '</div>'
+          );
+
+      detailRoot.innerHTML =
+        '<div class="book-detail-layout">' +
+          '<div class="detail-cover-col">' +
+            '<div class="detail-cover-card">' +
+              '<img src="' + escapeHtml(book.cover) + '" alt="Cover illustration for ' + escapeHtml(book.title) + '">' +
+              '<span class="discount-tag">' + escapeHtml(book.discountPercent) + '% OFF</span>' +
+              '<div class="detail-cover-overlay">' +
+                '<div class="detail-cover-title">' + escapeHtml(book.title) + '</div>' +
+                '<div class="detail-cover-author">' + escapeHtml(book.author) + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="detail-info-col">' +
+            '<span class="detail-category">' + escapeHtml(book.category) + '</span>' +
+            '<h1 class="detail-title">' + escapeHtml(book.title) + '</h1>' +
+            '<p class="detail-author">by <strong>' + escapeHtml(book.author) + '</strong></p>' +
+
+            '<div class="detail-price-box">' +
+              '<div class="detail-price-line">' +
+                '<span class="detail-price-now">' + formatRupees(book.price) + '</span>' +
+                '<span class="detail-price-mrp">' + formatRupees(book.mrp) + '</span>' +
+                '<span class="detail-price-off">' + escapeHtml(book.discountPercent) + '% OFF</span>' +
+              '</div>' +
+              '<p class="detail-save-note">You save ' + formatRupees(savings) + ' · Demo preview (no real payment is taken)</p>' +
+              '<div class="detail-actions">' +
+                (owned
+                  ? '<a href="library.html?read=' + encodeURIComponent(book.id) + '" class="btn btn-forest btn-lg" id="read-in-library-btn">Read in My Library</a>'
+                  : '<button type="button" class="btn btn-primary btn-lg" id="buy-now-btn">Buy Now</button>'
+                ) +
+                (!owned
+                  ? '<button type="button" class="btn btn-secondary btn-lg" id="add-cart-btn">' + (inCart ? "In Cart — View Cart" : "Add to Cart") + '</button>'
+                  : ''
+                ) +
+                '<a href="#sample-reader-root" class="btn btn-ghost btn-lg">Read 3 Free Sample Pages</a>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="detail-meta-grid">' +
+              '<div class="meta-tile">' +
+                '<div class="meta-label">Pages</div>' +
+                '<div class="meta-value">' + escapeHtml(book.pages) + ' pages</div>' +
+              '</div>' +
+              '<div class="meta-tile">' +
+                '<div class="meta-label">Format</div>' +
+                '<div class="meta-value">' + escapeHtml(book.format) + '</div>' +
+              '</div>' +
+              '<div class="meta-tile">' +
+                '<div class="meta-label">Language</div>' +
+                '<div class="meta-value">' + escapeHtml(book.language) + '</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<h2 class="section-title" style="font-size: 1.2rem; margin-bottom: 8px;">About this e-book</h2>' +
+            '<p class="detail-description">' + escapeHtml(book.description) + '</p>' +
+
+            sellerBlockHtml +
+          '</div>' +
+        '</div>';
+
+      const buyNowBtn = document.getElementById("buy-now-btn");
+      if (buyNowBtn) {
+        buyNowBtn.addEventListener("click", function () {
+          addToCart(book.id);
+          window.location.href = "cart.html";
+        });
+      }
+
+      const addCartBtn = document.getElementById("add-cart-btn");
+      if (addCartBtn) {
+        addCartBtn.addEventListener("click", function () {
+          if (getCartIds().indexOf(book.id) !== -1) {
+            window.location.href = "cart.html";
+            return;
+          }
+          addToCart(book.id);
+          updateHeaderCounts();
+          addCartBtn.textContent = "In Cart — View Cart";
+          showToast('Added "' + book.title + '" to your cart');
+        });
+      }
+
+      /* ---------- 3 Free Sample Pages Reader ---------- */
+      let currentSampleIdx = 0;
+
+      function renderSampleReader() {
+        const total = book.samplePages.length;
+        const page = book.samplePages[currentSampleIdx];
+
+        const dotsHtml = book.samplePages.map(function (_, idx) {
+          return (
+            '<button type="button" class="reader-dot' + (idx === currentSampleIdx ? " is-active" : "") + '" ' +
+              'aria-label="Go to sample page ' + (idx + 1) + '" data-page="' + idx + '"></button>'
+          );
+        }).join("");
+
+        readerRoot.innerHTML =
+          '<div class="section-header" style="margin-bottom: 14px;">' +
+            '<div>' +
+              '<h2 class="section-title">Free Sample Pages</h2>' +
+              '<p class="section-desc">Read ' + total + ' free preview pages before buying.</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="reader-card">' +
+            '<div class="reader-top">' +
+              '<span class="reader-title">' + escapeHtml(book.title) + '</span>' +
+              '<span class="reader-page-indicator" id="sample-indicator">Sample Page ' + (currentSampleIdx + 1) + ' of ' + total + '</span>' +
+            '</div>' +
+            '<div class="reader-paper">' +
+              '<h3 class="reader-heading">' + escapeHtml(page.heading) + '</h3>' +
+              '<div class="reader-body">' +
+                page.body.map(function (paragraph) {
+                  return '<p>' + escapeHtml(paragraph) + '</p>';
+                }).join("") +
+              '</div>' +
+            '</div>' +
+            '<div class="reader-controls">' +
+              '<button type="button" class="btn btn-secondary" id="sample-prev-btn"' + (currentSampleIdx === 0 ? " disabled" : "") + '>Previous</button>' +
+              '<div class="reader-dots" aria-label="Sample page indicators">' + dotsHtml + '</div>' +
+              '<button type="button" class="btn btn-primary" id="sample-next-btn"' + (currentSampleIdx === total - 1 ? " disabled" : "") + '>Next</button>' +
+            '</div>' +
+          '</div>';
+
+        document.getElementById("sample-prev-btn").addEventListener("click", function () {
+          if (currentSampleIdx > 0) {
+            currentSampleIdx -= 1;
+            renderSampleReader();
+          }
+        });
+
+        document.getElementById("sample-next-btn").addEventListener("click", function () {
+          if (currentSampleIdx < total - 1) {
+            currentSampleIdx += 1;
+            renderSampleReader();
+          }
+        });
+
+        readerRoot.querySelectorAll(".reader-dot").forEach(function (dot) {
+          dot.addEventListener("click", function () {
+            currentSampleIdx = Number(dot.getAttribute("data-page")) || 0;
+            renderSampleReader();
+          });
+        });
+      }
+
+      renderSampleReader();
+    })();
+  </script>
+</body>
+</html>

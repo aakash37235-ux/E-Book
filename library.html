@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Library — Panna E-Book Store</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Read your saved sample ebooks in My Library on Panna E-Book Store.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1 class="page-title">My Library</h1>
+      <p class="page-subtitle" id="library-subtitle">Your bought sample ebooks are saved right here to read anytime.</p>
+    </div>
+
+    <div class="warning-box" role="alert">
+      <span id="warn-icon"></span>
+      <div>
+        <strong>Preview only — do not use a real password.</strong>
+        Accounts and library books are saved in this browser only (passwords are plain text in browser storage). Sample purchases involve no real money.
+      </div>
+    </div>
+
+    <div id="library-root"></div>
+  </main>
+
+  <!-- Clean Reader Modal -->
+  <div class="modal-backdrop" id="reader-modal" role="dialog" aria-modal="true" aria-labelledby="modal-book-title">
+    <div class="modal-dialog">
+      <div class="reader-top">
+        <div>
+          <div class="reader-title" id="modal-book-title">Reader</div>
+          <div class="reader-page-indicator" id="modal-page-indicator">Sample Page 1 of 3</div>
+        </div>
+        <button type="button" class="btn btn-secondary" id="modal-close-btn">Close</button>
+      </div>
+      <div class="reader-paper">
+        <h2 class="reader-heading" id="modal-page-heading"></h2>
+        <div class="reader-body" id="modal-page-body"></div>
+      </div>
+      <div class="reader-controls">
+        <button type="button" class="btn btn-secondary" id="modal-prev-btn">Previous</button>
+        <div class="reader-dots" id="modal-dots"></div>
+        <button type="button" class="btn btn-primary" id="modal-next-btn">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="data/books.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      renderSiteHeader("library");
+      renderSiteFooter();
+      document.getElementById("warn-icon").innerHTML = getSvgIcon("shield");
+
+      const root = document.getElementById("library-root");
+      const subtitle = document.getElementById("library-subtitle");
+      const user = getCurrentUser();
+
+      if (user) {
+        subtitle.textContent = "Signed in as " + user.name + " (" + user.email + "). Your sample purchases stay saved after reload.";
+      } else {
+        subtitle.textContent = "Viewing sample purchases saved in this browser. Sign in on the Account page to link them to a preview profile.";
+      }
+
+      const entries = getLibraryEntries();
+
+      if (entries.length === 0) {
+        root.innerHTML =
+          '<div class="empty-state">' +
+            '<h2>Your library is empty</h2>' +
+            '<p>Pick any ebook, tap Buy, and complete the demo checkout to save it here as a sample purchase.</p>' +
+            '<a href="index.html" class="btn btn-primary btn-lg">Browse E-Books</a>' +
+          '</div>';
+      } else {
+        const cardsHtml = entries.map(function (entry) {
+          const book = getBookById(entry.bookId);
+          if (!book) return "";
+          const dateLabel = entry.purchasedAt
+            ? new Date(entry.purchasedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+            : "Today";
+          return (
+            '<article class="library-card">' +
+              '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="book-cover-wrap">' +
+                '<img src="' + escapeHtml(book.cover) + '" alt="Cover illustration for ' + escapeHtml(book.title) + '" class="book-cover-img">' +
+                '<div class="book-cover-overlay">' +
+                  '<span class="cover-title">' + escapeHtml(book.title) + '</span>' +
+                  '<span class="cover-author">' + escapeHtml(book.author) + '</span>' +
+                '</div>' +
+              '</a>' +
+              '<div class="library-card-body">' +
+                '<span class="sample-badge">Sample purchase</span>' +
+                '<h2 class="book-title">' + escapeHtml(book.title) + '</h2>' +
+                '<p class="book-author">by ' + escapeHtml(book.author) + '</p>' +
+                '<p style="font-size: 0.8rem; color: var(--ink-muted); margin-bottom: 6px;">' +
+                  escapeHtml(book.format) + ' · Saved ' + escapeHtml(dateLabel) +
+                '</p>' +
+                '<button type="button" class="btn btn-forest btn-block read-book-btn" data-book-id="' + escapeHtml(book.id) + '">Read</button>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join("");
+
+        root.innerHTML = '<div class="library-grid">' + cardsHtml + '</div>';
+      }
+
+      /* ---------- Reader Modal Logic ---------- */
+      const modal = document.getElementById("reader-modal");
+      const modalTitle = document.getElementById("modal-book-title");
+      const modalIndicator = document.getElementById("modal-page-indicator");
+      const modalHeading = document.getElementById("modal-page-heading");
+      const modalBody = document.getElementById("modal-page-body");
+      const modalDots = document.getElementById("modal-dots");
+      const prevBtn = document.getElementById("modal-prev-btn");
+      const nextBtn = document.getElementById("modal-next-btn");
+      const closeBtn = document.getElementById("modal-close-btn");
+
+      let activeBook = null;
+      let pageIndex = 0;
+
+      function renderModalPage() {
+        if (!activeBook) return;
+        const total = activeBook.samplePages.length;
+        const page = activeBook.samplePages[pageIndex];
+        modalTitle.textContent = activeBook.title + " — " + activeBook.author;
+        modalIndicator.textContent = "Preview Chapter Page " + (pageIndex + 1) + " of " + total + " (Stage 1 Demo)";
+        modalHeading.textContent = page.heading;
+        modalBody.innerHTML = page.body.map(function (p) {
+          return "<p>" + escapeHtml(p) + "</p>";
+        }).join("");
+
+        modalDots.innerHTML = activeBook.samplePages.map(function (_, idx) {
+          return '<button type="button" class="reader-dot' + (idx === pageIndex ? " is-active" : "") + '" data-idx="' + idx + '" aria-label="Go to page ' + (idx + 1) + '"></button>';
+        }).join("");
+
+        modalDots.querySelectorAll(".reader-dot").forEach(function (dot) {
+          dot.addEventListener("click", function () {
+            pageIndex = Number(dot.getAttribute("data-idx")) || 0;
+            renderModalPage();
+          });
+        });
+
+        prevBtn.disabled = pageIndex === 0;
+        nextBtn.disabled = pageIndex === total - 1;
+      }
+
+      function openReader(bookId) {
+        const book = getBookById(bookId);
+        if (!book) return;
+        activeBook = book;
+        pageIndex = 0;
+        renderModalPage();
+        modal.classList.add("is-open");
+        document.body.style.overflow = "hidden";
+      }
+
+      function closeReader() {
+        modal.classList.remove("is-open");
+        document.body.style.overflow = "";
+      }
+
+      root.querySelectorAll(".read-book-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          openReader(btn.getAttribute("data-book-id"));
+        });
+      });
+
+      prevBtn.addEventListener("click", function () {
+        if (pageIndex > 0) {
+          pageIndex -= 1;
+          renderModalPage();
+        }
+      });
+
+      nextBtn.addEventListener("click", function () {
+        if (activeBook && pageIndex < activeBook.samplePages.length - 1) {
+          pageIndex += 1;
+          renderModalPage();
+        }
+      });
+
+      closeBtn.addEventListener("click", closeReader);
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeReader();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && modal.classList.contains("is-open")) {
+          closeReader();
+        }
+      });
+
+      // Allow deep-linking straight to reading a book (?read=b01)
+      const autoReadId = new URLSearchParams(window.location.search).get("read");
+      if (autoReadId && isBookInLibrary(autoReadId)) {
+        openReader(autoReadId);
+      }
+    })();
+  </script>
+</body>
+</html>
