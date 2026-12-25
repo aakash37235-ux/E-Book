@@ -13,6 +13,22 @@ This is the shared home for the ebook store. Akash is the link between the AIs. 
 - **Canva — posts.** Finishes covers and makes Instagram posts (free plan, avoid Pro items).
 - **CapCut — reels.** Makes short promo videos (free plan).
 - **GitHub Copilot — coding help.** Free plan, helps while building.
+- **Antigravity — builder in GitHub.** Connected in GitHub on 26 Dec 2026. Builds the website code directly in this repo, on a branch, and opens a pull request. See its assigned work below.
+
+## Work assigned to Antigravity (26 Dec 2026)
+
+Build the Stage 1 website in this repo, in order:
+1. Home page — light, clean Indian bookstore layout. Banner at top, then Now Trending, Best Sellers, New Arrivals, Award Winners, plus category tiles for Fiction, Business/Money, Self-Help, Children's books, Regional language books. Each book card shows cover, title, author, discount % OFF, selling price in rupees, and original MRP struck through.
+2. Book page — big cover, title, author, description, pages, format (ePub / PDF), price with % OFF and struck-through MRP, 3 free sample pages with Previous/Next, and a Buy button.
+3. Accounts and My Library — sign-up and sign-in (name, email, password), and a My Library page where bought books are saved to read later, with a Read button. Save accounts and library in the browser only for this preview, so sign-in survives a reload. Show a clear warning: preview only, passwords are plain text in the browser, do not use a real password. A pending Buy while signed out must also survive a reload.
+4. Checkout — cart page, checkout page with name, email and address, and a fake payment button. No real payment, no money is taken. After checkout, the book goes into My Library as a sample purchase.
+
+Rules for Antigravity:
+- Use only invented sample books. 12 books total. No real titles, real authors, real covers, real prices, or copied text from any other store.
+- First book only: Sold by Akash Prabhu, Seller ID AKASH-001, Chennai, Tamil Nadu, New seller. Other books use invented seller names, ratings and cities in India.
+- Work on a new branch, do not push directly to main. Open a pull request when done.
+- Test it: no console errors, works on mobile, no page overflow.
+- When finished, report in plain words what was built, what files changed, and the pull request link. Akash passes that back to Muse for review before merging.
 
 ## The loop, every time
 
