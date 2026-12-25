@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin (AKASH-001) — Medhira E-Book Store</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Admin preview page for Akash (AKASH-001) to add books, manage the 12 sample books, and view sample orders on Medhira E-Book Store.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main class="container" style="padding-bottom: 56px;">
+    <div class="page-header">
+      <div class="admin-header-bar">
+        <div>
+          <p class="hero-eyebrow" style="margin-bottom: 6px;">Admin Only · Seller AKASH-001</p>
+          <h1 class="page-title">Medhira Admin</h1>
+          <p class="page-subtitle">Add books, manage the 12 invented sample books, and view sample orders — all in plain words.</p>
+        </div>
+        <div class="admin-actions-row" id="admin-top-actions"></div>
+      </div>
+    </div>
+
+    <div class="warning-box" role="alert">
+      <span id="warn-icon"></span>
+      <div>
+        <strong>Preview only — no real payment, no real server security yet.</strong>
+        This admin lock and all book changes stay inside your browser only (no secret keys are stored in GitHub). Do not use a real password. Before going live, real admin login must move to your server.
+      </div>
+    </div>
+
+    <div id="admin-root"></div>
+  </main>
+
+  <!-- Edit Book Modal -->
+  <div class="modal-backdrop" id="edit-book-modal" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-dialog">
+      <div class="reader-top">
+        <div>
+          <div class="reader-title" id="edit-modal-title">Edit Book</div>
+          <div class="reader-page-indicator">Changes save in this browser only</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="edit-close-btn">Close</button>
+      </div>
+      <div class="edit-modal-body" id="edit-modal-body"></div>
+    </div>
+  </div>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="data/books.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      renderSiteHeader("admin");
+      renderSiteFooter();
+      document.getElementById("warn-icon").innerHTML = getSvgIcon("shield");
+
+      const root = document.getElementById("admin-root");
+      const topActions = document.getElementById("admin-top-actions");
+      const editModal = document.getElementById("edit-book-modal");
+      const editModalBody = document.getElementById("edit-modal-body");
+      const editCloseBtn = document.getElementById("edit-close-btn");
+
+      const SHELF_OPTIONS = [
+        { value: "trending", label: "Now Trending" },
+        { value: "bestsellers", label: "Best Sellers" },
+        { value: "new", label: "New Arrivals" },
+        { value: "awards", label: "Award Winners" }
+      ];
+
+      const COVER_OPTIONS = [];
+      for (let i = 1; i <= 12; i++) {
+        COVER_OPTIONS.push("assets/covers/b" + String(i).padStart(2, "0") + ".jpg");
+      }
+
+      let activeTab = "books";
+      let gateError = "";
+      let formMsg = null;
+
+      function shelfLabel(val) {
+        const match = SHELF_OPTIONS.find(function (s) { return s.value === val; });
+        return match ? match.label : val;
+      }
+
+      function renderGate() {
+        topActions.innerHTML = '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>';
+        const pinSet = isAdminPinSet();
+
+        root.innerHTML =
+          '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
+            '<div class="panel">' +
+              '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">' +
+                (pinSet ? "Unlock Admin (AKASH-001)" : "Set Up Preview Admin Passcode") +
+              '</h2>' +
+              '<p class="section-desc" style="margin-bottom: 18px;">' +
+                (pinSet
+                  ? "Enter Seller ID AKASH-001 and the preview passcode you saved in this browser."
+                  : "First visit on this browser: confirm Seller ID AKASH-001 and choose a fake 6+ character passcode to lock this preview page.") +
+              '</p>' +
+              (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') +
+              '<form id="admin-gate-form" novalidate>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="admin-seller-id">Seller ID</label>' +
+                  '<input class="form-input" type="text" id="admin-seller-id" placeholder="AKASH-001" value="AKASH-001" required>' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="admin-pin-input">' +
+                    (pinSet ? "Preview Admin Passcode" : "Create Preview Passcode (at least 6 characters — do not use a real password)") +
+                  '</label>' +
+                  '<input class="form-input" type="password" id="admin-pin-input" minlength="6" placeholder="e.g. demo1234" required>' +
+                '</div>' +
+                '<button type="submit" class="btn btn-primary btn-lg btn-block" id="admin-gate-submit">' +
+                  (pinSet ? "Open Admin Dashboard" : "Set Passcode & Open Admin") +
+                '</button>' +
+              '</form>' +
+              '<p style="font-size: 0.82rem; color: var(--ink-muted); margin-top: 14px;">' +
+                'Only Akash Prabhu (Seller ID <strong>AKASH-001</strong>, Chennai, Tamil Nadu) manages this store. No secret passcode is stored inside GitHub.' +
+              '</p>' +
+            '</div>' +
+          '</div>';
+
+        document.getElementById("admin-gate-form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          const sellerId = document.getElementById("admin-seller-id").value;
+          const pin = document.getElementById("admin-pin-input").value;
+          const res = pinSet ? unlockAdmin(sellerId, pin) : setupAdminPin(sellerId, pin);
+          if (!res.ok) {
+            gateError = res.message;
+            renderGate();
+            return;
+          }
+          gateError = "";
+          renderDashboard();
+        });
+      }
+
+      function renderBooksTab() {
+        const allBooks = getCatalogBooks({ includeHidden: true });
+        const rowsHtml = allBooks.map(function (book) {
+          const chips = [];
+          chips.push(book.isHidden
+            ? '<span class="status-chip is-hidden">Hidden</span>'
+            : '<span class="status-chip is-live">Visible</span>');
+          if (book.isCustom) chips.push('<span class="status-chip is-custom">Added by you</span>');
+          if (book.isEdited) chips.push('<span class="status-chip is-edited">Edited</span>');
+
+          const sellerInfo = book.seller.isNew
+            ? escapeHtml(book.seller.name) + " · <strong>" + escapeHtml(book.seller.sellerId) + "</strong> · " + escapeHtml(book.seller.city) + " (New seller)"
+            : escapeHtml(book.seller.name) + " · " + escapeHtml(book.seller.rating) + " ★ · " + escapeHtml(book.seller.city);
+
+          return (
+            '<div class="admin-book-row' + (book.isHidden ? " is-hidden" : "") + '" data-book-id="' + escapeHtml(book.id) + '">' +
+              '<div class="admin-thumb">' +
+                '<img src="' + escapeHtml(book.cover) + '" alt="Cover for ' + escapeHtml(book.title) + '">' +
+              '</div>' +
+              '<div style="min-width: 0;">' +
+                '<div>' + chips.join("") + '</div>' +
+                '<div class="book-title" style="margin-bottom: 2px;">' + escapeHtml(book.title) + '</div>' +
+                '<p style="font-size: 0.84rem; color: var(--ink-secondary); margin-bottom: 4px;">' +
+                  'by ' + escapeHtml(book.author) + ' · ' + escapeHtml(book.category) + ' · ' + escapeHtml(shelfLabel(book.shelf)) +
+                '</p>' +
+                '<p style="font-size: 0.84rem; color: var(--ink-primary); margin-bottom: 3px;">' +
+                  '<strong>' + formatRupees(book.price) + '</strong> ' +
+                  '<span style="color: var(--ink-muted); text-decoration: line-through;">' + formatRupees(book.mrp) + '</span> ' +
+                  '<span style="color: var(--accent); font-weight: 700;">' + escapeHtml(book.discountPercent) + '% OFF</span> · ' +
+                  escapeHtml(book.pages) + ' pages · ' + escapeHtml(book.format) +
+                '</p>' +
+                '<p style="font-size: 0.78rem; color: var(--ink-muted);">Sold by: ' + sellerInfo + '</p>' +
+              '</div>' +
+              '<div class="admin-row-actions">' +
+                '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="btn btn-ghost btn-sm">View</a>' +
+                '<button type="button" class="btn btn-secondary btn-sm edit-book-btn" data-id="' + escapeHtml(book.id) + '">Edit</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm toggle-hide-btn" data-id="' + escapeHtml(book.id) + '" data-hidden="' + (book.isHidden ? "1" : "0") + '">' +
+                  (book.isHidden ? "Show" : "Hide") +
+                '</button>' +
+                (book.isCustom
+                  ? '<button type="button" class="btn btn-danger btn-sm delete-book-btn" data-id="' + escapeHtml(book.id) + '">Delete</button>'
+                  : (book.isEdited || book.isHidden
+                      ? '<button type="button" class="btn btn-ghost btn-sm reset-book-btn" data-id="' + escapeHtml(book.id) + '">Reset</button>'
+                      : '')
+                ) +
+              '</div>' +
+            '</div>'
+          );
+        }).join("");
+
+        return (
+          '<div class="section-header" style="margin-bottom: 14px;">' +
+            '<div>' +
+              '<h2 class="section-title" style="font-size: 1.3rem;">Manage Books</h2>' +
+              '<p class="section-desc">Edit prices, switch shelves, hide books temporarily, or add new sample books. Changes appear immediately on the store.</p>' +
+            '</div>' +
+            '<div class="admin-actions-row">' +
+              '<button type="button" class="btn btn-primary btn-sm" id="jump-add-book-btn">+ Add New Book</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" id="reset-all-catalog-btn">Reset to 12 Defaults</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="admin-list">' + rowsHtml + '</div>'
+        );
+      }
+
+      function renderAddBookTab() {
+        const coverPickerHtml = COVER_OPTIONS.map(function (src, idx) {
+          return (
+            '<button type="button" class="cover-option' + (idx === 0 ? " is-selected" : "") + '" data-cover="' + escapeHtml(src) + '" aria-label="Pick cover ' + (idx + 1) + '">' +
+              '<img src="' + escapeHtml(src) + '" alt="Sample cover ' + (idx + 1) + '">' +
+            '</button>'
+          );
+        }).join("");
+
+        const catOptions = STORE_CATEGORIES.map(function (c) {
+          return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.label) + '</option>';
+        }).join("");
+
+        const shelfOpts = SHELF_OPTIONS.map(function (s) {
+          return '<option value="' + escapeHtml(s.value) + '"' + (s.value === "new" ? " selected" : "") + '>' + escapeHtml(s.label) + '</option>';
+        }).join("");
+
+        return (
+          '<div class="panel" style="max-width: 760px;">' +
+            '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Add a Sample E-Book</h2>' +
+            '<p class="section-desc" style="margin-bottom: 18px;">Use invented sample books only. Saved books appear right away on the Home page in this browser.</p>' +
+            (formMsg ? '<div class="form-message ' + (formMsg.type === "error" ? "is-error" : "is-success") + '" role="alert">' + escapeHtml(formMsg.text) + '</div>' : '') +
+            '<form id="add-book-form" novalidate>' +
+              '<div class="form-grid-2">' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-title">Book Title</label>' +
+                  '<input class="form-input" type="text" id="add-title" placeholder="e.g. Evening Chai Stories" required>' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-author">Author Name (invented)</label>' +
+                  '<input class="form-input" type="text" id="add-author" placeholder="e.g. Ananya Iyer" required>' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-grid-3">' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-category">Category</label>' +
+                  '<select class="form-select" id="add-category">' + catOptions + '</select>' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-shelf">Home Shelf</label>' +
+                  '<select class="form-select" id="add-shelf">' + shelfOpts + '</select>' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-format">Format</label>' +
+                  '<select class="form-select" id="add-format">' +
+                    '<option value="ePub / PDF">ePub / PDF</option>' +
+                    '<option value="ePub">ePub</option>' +
+                    '<option value="PDF">PDF</option>' +
+                  '</select>' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-grid-3">' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-mrp">Original MRP (₹)</label>' +
+                  '<input class="form-input" type="number" id="add-mrp" min="1" value="399" required>' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-price">Selling Price (₹)</label>' +
+                  '<input class="form-input" type="number" id="add-price" min="1" value="249" required>' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-pages">Pages</label>' +
+                  '<input class="form-input" type="number" id="add-pages" min="1" value="180" required>' +
+                '</div>' +
+              '</div>' +
+              '<p id="add-discount-preview" style="font-size: 0.86rem; font-weight: 700; color: var(--forest); margin: -6px 0 16px;">Discount preview: 38% OFF</p>' +
+              '<div class="form-grid-2">' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-language">Language</label>' +
+                  '<input class="form-input" type="text" id="add-language" value="English">' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-seller-mode">Seller</label>' +
+                  '<select class="form-select" id="add-seller-mode">' +
+                    '<option value="akash">Akash Prabhu (AKASH-001 · Chennai, TN)</option>' +
+                    '<option value="other">Another sample seller</option>' +
+                  '</select>' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-grid-2" id="other-seller-fields" hidden>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-seller-name">Seller Name (invented)</label>' +
+                  '<input class="form-input" type="text" id="add-seller-name" placeholder="e.g. Marina Page House">' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="add-seller-city">City in India</label>' +
+                  '<input class="form-input" type="text" id="add-seller-city" placeholder="e.g. Madurai, Tamil Nadu">' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="add-description">Short Description</label>' +
+                '<textarea class="form-textarea" id="add-description" placeholder="Write 2–3 friendly sentences telling readers what this sample ebook is about." required></textarea>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label">Choose a Sample Cover Illustration</label>' +
+                '<input type="hidden" id="add-cover" value="assets/covers/b01.jpg">' +
+                '<div class="cover-picker-grid" id="add-cover-picker">' + coverPickerHtml + '</div>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="add-sample1">Sample Page 1 (optional)</label>' +
+                '<textarea class="form-textarea" id="add-sample1" style="min-height: 68px;" placeholder="Leave blank to use friendly sample preview text."></textarea>' +
+              '</div>' +
+              '<button type="submit" class="btn btn-primary btn-lg" id="add-book-submit">Save Sample Book</button>' +
+            '</form>' +
+          '</div>'
+        );
+      }
+
+      function renderOrdersTab() {
+        const orders = getOrders();
+        const messages = getContactMessages();
+
+        let ordersHtml = "";
+        if (orders.length === 0) {
+          ordersHtml =
+            '<div class="empty-state" style="margin-bottom: 24px;">' +
+              '<h2>No sample orders yet</h2>' +
+              '<p>Try buying a book through the demo checkout to see how orders appear here.</p>' +
+              '<a href="index.html" class="btn btn-primary">Go to Store</a>' +
+            '</div>';
+        } else {
+          ordersHtml = '<div class="admin-list" style="margin-bottom: 28px;">' + orders.map(function (order) {
+            const dateLabel = order.purchasedAt
+              ? new Date(order.purchasedAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+              : "Just now";
+            const items = Array.isArray(order.items) && order.items.length > 0
+              ? order.items
+              : (order.bookIds || []).map(function (id) {
+                  const found = getBookById(id);
+                  return { title: found ? found.title : id, price: found ? found.price : 0 };
+                });
+            const computedTotal = typeof order.totalAmount === "number"
+              ? order.totalAmount
+              : items.reduce(function (sum, it) { return sum + (Number(it.price) || 0); }, 0);
+
+            return (
+              '<div class="order-card">' +
+                '<div class="order-card-top">' +
+                  '<div>' +
+                    '<span class="sample-badge">Sample purchase — no real money</span>' +
+                    '<h3 class="book-title" style="margin-top: 6px;">Order ' + escapeHtml(order.orderId) + '</h3>' +
+                  '</div>' +
+                  '<div style="text-align: right;">' +
+                    '<div class="price-selling">' + formatRupees(computedTotal) + '</div>' +
+                    '<div style="font-size: 0.78rem; color: var(--ink-muted);">' + escapeHtml(dateLabel) + '</div>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="order-meta">' +
+                  '<div><strong>Buyer:</strong> ' + escapeHtml(order.buyerName || "Reader") + ' (' + escapeHtml(order.buyerEmail || "no email") + ')</div>' +
+                  '<div><strong>Address:</strong> ' + escapeHtml(order.buyerAddress || "—") + '</div>' +
+                  '<div><strong>Books:</strong> ' + items.map(function (it) { return escapeHtml(it.title) + " (" + formatRupees(it.price) + ")"; }).join(", ") + '</div>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join("") + '</div>';
+        }
+
+        const msgSectionHtml =
+          '<h2 class="section-title" style="font-size: 1.25rem; margin-bottom: 10px;">Help Page Messages (Browser Demo)</h2>' +
+          (messages.length === 0
+            ? '<p class="section-desc">No demo contact messages submitted from the Help page yet.</p>'
+            : '<div class="admin-list">' + messages.map(function (m) {
+                return (
+                  '<div class="order-card">' +
+                    '<div class="order-card-top">' +
+                      '<strong>' + escapeHtml(m.topic) + ' — ' + escapeHtml(m.name) + '</strong>' +
+                      '<span style="font-size: 0.78rem; color: var(--ink-muted);">' + escapeHtml(m.id) + '</span>' +
+                    '</div>' +
+                    '<div class="order-meta">' +
+                      '<div><strong>From:</strong> ' + escapeHtml(m.email) + '</div>' +
+                      '<div style="margin-top: 4px;">' + escapeHtml(m.body) + '</div>' +
+                    '</div>' +
+                  '</div>'
+                );
+              }).join("") + '</div>'
+          );
+
+        return (
+          '<h2 class="section-title" style="font-size: 1.3rem; margin-bottom: 12px;">Sample Orders</h2>' +
+          ordersHtml +
+          msgSectionHtml
+        );
+      }
+
+      function openEditModal(bookId) {
+        const book = getBookById(bookId);
+        if (!book) return;
+
+        const catOpts = STORE_CATEGORIES.map(function (c) {
+          return '<option value="' + escapeHtml(c.id) + '"' + (c.id === book.category ? " selected" : "") + '>' + escapeHtml(c.label) + '</option>';
+        }).join("");
+        const shelfOpts = SHELF_OPTIONS.map(function (s) {
+          return '<option value="' + escapeHtml(s.value) + '"' + (s.value === book.shelf ? " selected" : "") + '>' + escapeHtml(s.label) + '</option>';
+        }).join("");
+
+        editModalBody.innerHTML =
+          '<div id="edit-form-error"></div>' +
+          '<form id="edit-book-form" novalidate>' +
+            '<div class="form-grid-2">' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-title">Title</label>' +
+                '<input class="form-input" type="text" id="ed-title" value="' + escapeHtml(book.title) + '" required>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-author">Author</label>' +
+                '<input class="form-input" type="text" id="ed-author" value="' + escapeHtml(book.author) + '" required>' +
+              '</div>' +
+            '</div>' +
+            '<div class="form-grid-3">' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-category">Category</label>' +
+                '<select class="form-select" id="ed-category">' + catOpts + '</select>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-shelf">Shelf</label>' +
+                '<select class="form-select" id="ed-shelf">' + shelfOpts + '</select>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-format">Format</label>' +
+                '<select class="form-select" id="ed-format">' +
+                  '<option value="ePub / PDF"' + (book.format === "ePub / PDF" ? " selected" : "") + '>ePub / PDF</option>' +
+                  '<option value="ePub"' + (book.format === "ePub" ? " selected" : "") + '>ePub</option>' +
+                  '<option value="PDF"' + (book.format === "PDF" ? " selected" : "") + '>PDF</option>' +
+                '</select>' +
+              '</div>' +
+            '</div>' +
+            '<div class="form-grid-3">' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-mrp">MRP (₹)</label>' +
+                '<input class="form-input" type="number" id="ed-mrp" min="1" value="' + escapeHtml(book.mrp) + '" required>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-price">Selling Price (₹)</label>' +
+                '<input class="form-input" type="number" id="ed-price" min="1" value="' + escapeHtml(book.price) + '" required>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="ed-pages">Pages</label>' +
+                '<input class="form-input" type="number" id="ed-pages" min="1" value="' + escapeHtml(book.pages) + '" required>' +
+              '</div>' +
+            '</div>' +
+            '<div class="form-group">' +
+              '<label class="form-label" for="ed-language">Language</label>' +
+              '<input class="form-input" type="text" id="ed-language" value="' + escapeHtml(book.language) + '">' +
+            '</div>' +
+            '<div class="form-group">' +
+              '<label class="form-label" for="ed-description">Description</label>' +
+              '<textarea class="form-textarea" id="ed-description" required>' + escapeHtml(book.description) + '</textarea>' +
+            '</div>' +
+            '<div class="detail-actions" style="margin-top: 8px;">' +
+              '<button type="submit" class="btn btn-primary" id="ed-save-btn">Save Changes</button>' +
+              '<button type="button" class="btn btn-secondary" id="ed-cancel-btn">Cancel</button>' +
+            '</div>' +
+          '</form>';
+
+        document.getElementById("ed-cancel-btn").addEventListener("click", closeEditModal);
+        document.getElementById("edit-book-form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          const res = updateBookDetails(book.id, {
+            title: document.getElementById("ed-title").value,
+            author: document.getElementById("ed-author").value,
+            category: document.getElementById("ed-category").value,
+            shelf: document.getElementById("ed-shelf").value,
+            format: document.getElementById("ed-format").value,
+            mrp: document.getElementById("ed-mrp").value,
+            price: document.getElementById("ed-price").value,
+            pages: document.getElementById("ed-pages").value,
+            language: document.getElementById("ed-language").value,
+            description: document.getElementById("ed-description").value
+          });
+          if (!res.ok) {
+            document.getElementById("edit-form-error").innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(res.message) + '</div>';
+            return;
+          }
+          closeEditModal();
+          showToast("Book updated in this browser!");
+          renderDashboard();
+        });
+
+        editModal.classList.add("is-open");
+        document.body.style.overflow = "hidden";
+      }
+
+      function closeEditModal() {
+        editModal.classList.remove("is-open");
+        document.body.style.overflow = "";
+      }
+
+      function renderDashboard() {
+        topActions.innerHTML =
+          '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>' +
+          '<a href="index.html" class="btn btn-secondary btn-sm">View Store</a>' +
+          '<button type="button" class="btn btn-ghost btn-sm" id="lock-admin-btn">Lock Admin</button>';
+
+        document.getElementById("lock-admin-btn").addEventListener("click", function () {
+          lockAdmin();
+          gateError = "";
+          renderGate();
+        });
+
+        const allBooks = getCatalogBooks({ includeHidden: true });
+        const liveBooks = allBooks.filter(function (b) { return !b.isHidden; });
+        const orders = getOrders();
+        const totalSampleSales = orders.reduce(function (sum, o) {
+          if (typeof o.totalAmount === "number") return sum + o.totalAmount;
+          return sum + (o.bookIds || []).reduce(function (s, id) {
+            const b = getBookById(id);
+            return s + (b ? b.price : 0);
+          }, 0);
+        }, 0);
+
+        const tabContent = activeTab === "add"
+          ? renderAddBookTab()
+          : (activeTab === "orders" ? renderOrdersTab() : renderBooksTab());
+
+        root.innerHTML =
+          '<div class="stats-grid">' +
+            '<div class="stat-card"><div class="stat-label">Total Books</div><div class="stat-value">' + allBooks.length + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Visible on Store</div><div class="stat-value">' + liveBooks.length + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Sample Orders</div><div class="stat-value">' + orders.length + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Demo Sales (₹0 real)</div><div class="stat-value">' + formatRupees(totalSampleSales) + '</div></div>' +
+          '</div>' +
+          '<div class="tabs-row" role="tablist">' +
+            '<button type="button" role="tab" class="tab-btn' + (activeTab === "books" ? " is-active" : "") + '" id="tab-admin-books">Manage Books (' + allBooks.length + ')</button>' +
+            '<button type="button" role="tab" class="tab-btn' + (activeTab === "add" ? " is-active" : "") + '" id="tab-admin-add">Add Book</button>' +
+            '<button type="button" role="tab" class="tab-btn' + (activeTab === "orders" ? " is-active" : "") + '" id="tab-admin-orders">Sample Orders (' + orders.length + ')</button>' +
+          '</div>' +
+          tabContent;
+
+        document.getElementById("tab-admin-books").addEventListener("click", function () {
+          activeTab = "books";
+          formMsg = null;
+          renderDashboard();
+        });
+        document.getElementById("tab-admin-add").addEventListener("click", function () {
+          activeTab = "add";
+          formMsg = null;
+          renderDashboard();
+        });
+        document.getElementById("tab-admin-orders").addEventListener("click", function () {
+          activeTab = "orders";
+          formMsg = null;
+          renderDashboard();
+        });
+
+        const jumpAdd = document.getElementById("jump-add-book-btn");
+        if (jumpAdd) {
+          jumpAdd.addEventListener("click", function () {
+            activeTab = "add";
+            formMsg = null;
+            renderDashboard();
+          });
+        }
+
+        const resetAllBtn = document.getElementById("reset-all-catalog-btn");
+        if (resetAllBtn) {
+          resetAllBtn.addEventListener("click", function () {
+            if (!window.confirm("Reset the catalog back to the 12 original invented books?")) return;
+            const res = resetAllCatalogChanges();
+            if (!res.ok) {
+              showToast(res.message);
+              return;
+            }
+            showToast("Catalog reset to the 12 default books.");
+            renderDashboard();
+          });
+        }
+
+        root.querySelectorAll(".edit-book-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            openEditModal(btn.getAttribute("data-id"));
+          });
+        });
+
+        root.querySelectorAll(".toggle-hide-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const id = btn.getAttribute("data-id");
+            const currentlyHidden = btn.getAttribute("data-hidden") === "1";
+            const res = setBookHidden(id, !currentlyHidden);
+            if (!res.ok) {
+              showToast(res.message);
+              return;
+            }
+            showToast(currentlyHidden ? "Book is now visible on the store." : "Book hidden from the store.");
+            renderDashboard();
+          });
+        });
+
+        root.querySelectorAll(".reset-book-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const res = resetBookOverride(btn.getAttribute("data-id"));
+            if (!res.ok) {
+              showToast(res.message);
+              return;
+            }
+            showToast("Book restored to original sample details.");
+            renderDashboard();
+          });
+        });
+
+        root.querySelectorAll(".delete-book-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            if (!window.confirm("Delete this added sample book?")) return;
+            const res = deleteCustomBook(btn.getAttribute("data-id"));
+            if (!res.ok) {
+              showToast(res.message);
+              return;
+            }
+            showToast("Deleted sample book.");
+            renderDashboard();
+          });
+        });
+
+        const addForm = document.getElementById("add-book-form");
+        if (addForm) {
+          const mrpInput = document.getElementById("add-mrp");
+          const priceInput = document.getElementById("add-price");
+          const discPreview = document.getElementById("add-discount-preview");
+          const sellerMode = document.getElementById("add-seller-mode");
+          const otherSellerFields = document.getElementById("other-seller-fields");
+          const coverHidden = document.getElementById("add-cover");
+
+          function updateDiscountText() {
+            const m = Number(mrpInput.value) || 0;
+            const p = Number(priceInput.value) || 0;
+            if (p > m && m > 0) {
+              discPreview.textContent = "Selling price must not exceed MRP.";
+              discPreview.style.color = "#8f2424";
+            } else {
+              discPreview.textContent = "Discount preview: " + computeDiscountPercent(m, p) + "% OFF";
+              discPreview.style.color = "var(--forest)";
+            }
+          }
+          mrpInput.addEventListener("input", updateDiscountText);
+          priceInput.addEventListener("input", updateDiscountText);
+
+          sellerMode.addEventListener("change", function () {
+            otherSellerFields.hidden = sellerMode.value !== "other";
+          });
+
+          root.querySelectorAll(".cover-option").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              root.querySelectorAll(".cover-option").forEach(function (b) { b.classList.remove("is-selected"); });
+              btn.classList.add("is-selected");
+              coverHidden.value = btn.getAttribute("data-cover");
+            });
+          });
+
+          addForm.addEventListener("submit", function (e) {
+            e.preventDefault();
+            const res = addCustomBook({
+              title: document.getElementById("add-title").value,
+              author: document.getElementById("add-author").value,
+              category: document.getElementById("add-category").value,
+              shelf: document.getElementById("add-shelf").value,
+              format: document.getElementById("add-format").value,
+              mrp: mrpInput.value,
+              price: priceInput.value,
+              pages: document.getElementById("add-pages").value,
+              language: document.getElementById("add-language").value,
+              sellerMode: sellerMode.value,
+              sellerName: document.getElementById("add-seller-name").value,
+              sellerCity: document.getElementById("add-seller-city").value,
+              description: document.getElementById("add-description").value,
+              cover: coverHidden.value,
+              sample1: document.getElementById("add-sample1").value
+            });
+            if (!res.ok) {
+              formMsg = { type: "error", text: res.message };
+              renderDashboard();
+              return;
+            }
+            formMsg = null;
+            activeTab = "books";
+            showToast('Added "' + res.book.title + '" to the store!');
+            renderDashboard();
+          });
+        }
+      }
+
+      editCloseBtn.addEventListener("click", closeEditModal);
+      editModal.addEventListener("click", function (e) {
+        if (e.target === editModal) closeEditModal();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && editModal.classList.contains("is-open")) {
+          closeEditModal();
+        }
+      });
+
+      if (isAdminUnlocked()) {
+        renderDashboard();
+      } else {
+        renderGate();
+      }
+    })();
+  </script>
+</body>
+</html>

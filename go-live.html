@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Go-Live Checklist — Medhira E-Book Store</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Plain-word Stage 1 go-live checklist for Medhira E-Book Store: hosting, domain, real payment check, security, and pre-launch smoke test.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main class="container" style="padding-bottom: 56px;">
+    <div class="page-header">
+      <div class="admin-header-bar">
+        <div>
+          <p class="hero-eyebrow" style="margin-bottom: 6px;">Stage 1 Launch Plan</p>
+          <h1 class="page-title">Go-Live Checklist</h1>
+          <p class="page-subtitle">Step-by-step plain-word checklist for hosting, domain, and real payment checks before taking Medhira live.</p>
+        </div>
+        <div class="admin-actions-row">
+          <a href="admin.html" class="btn btn-secondary btn-sm">Open Admin</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="reset-checklist-btn">Reset Ticks</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="warning-box" role="alert">
+      <span id="warn-icon"></span>
+      <div>
+        <strong>No real payment yet. No secret keys in GitHub, ever.</strong>
+        Payment gateway keys, database URLs, and webhook secrets must only be entered inside your hosting provider's secret environment settings — never pasted into code, commits, or issues.
+      </div>
+    </div>
+
+    <div class="progress-card">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;">
+        <strong id="progress-label">0 of 18 steps complete</strong>
+        <span style="font-size: 0.84rem; color: var(--ink-muted);" id="progress-hint">Tick marks are saved in this browser.</span>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" id="progress-fill" style="width: 0%;"></div>
+      </div>
+    </div>
+
+    <div id="checklist-root"></div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="data/books.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      renderSiteHeader("admin");
+      renderSiteFooter();
+      document.getElementById("warn-icon").innerHTML = getSvgIcon("shield");
+
+      const CHECKLIST_GROUPS = [
+        {
+          id: "hosting",
+          title: "1. Hosting",
+          desc: "Put the Medhira website online from the GitHub main branch.",
+          items: [
+            { id: "h1", title: "Pick a simple hosting provider", desc: "Choose a beginner-friendly host (for example, GitHub Pages / Netlify / Vercel for static preview, or a full-stack host when adding server accounts and real payments)." },
+            { id: "h2", title: "Connect the GitHub repo (main branch only)", desc: "Only deploy the reviewed main branch — never auto-deploy unfinished feature branches." },
+            { id: "h3", title: "Turn on HTTPS (padlock security)", desc: "Confirm visitors load https:// automatically so pages and future logins stay encrypted." },
+            { id: "h4", title: "Set secret keys in hosting settings only", desc: "Add future payment/database keys inside the host dashboard environment variables. Zero keys in GitHub, ever." }
+          ]
+        },
+        {
+          id: "domain",
+          title: "2. Domain",
+          desc: "Give Medhira a clean, trustworthy web address.",
+          items: [
+            { id: "d1", title: "Buy or confirm your Medhira domain", desc: "Register a short, easy-to-spell domain name under your own account with auto-renew turned on." },
+            { id: "d2", title: "Point DNS records to your host", desc: "Add the exact A/CNAME records given by your hosting provider and wait for DNS to verify." },
+            { id: "d3", title: "Check both root and www addresses", desc: "Confirm both medhira... and www.medhira... open the store smoothly with valid HTTPS." },
+            { id: "d4", title: "Set up a real support email address", desc: "Create a store email (no personal inbox exposed) and update help.html so readers can actually reach you." }
+          ]
+        },
+        {
+          id: "payment",
+          title: "3. Real Payment Check (Do NOT turn on live payments yet)",
+          desc: "Test everything safely in Test Mode before taking a single real rupee.",
+          items: [
+            { id: "p1", title: "Open a payment gateway account in Test Mode", desc: "Set up an Indian payment gateway (such as Razorpay) and keep it strictly in Test Mode while building." },
+            { id: "p2", title: "Build server-side payment verification", desc: "Create a backend endpoint that creates orders and verifies signed payment webhooks — never trust the browser alone." },
+            { id: "p3", title: "Test success, failure, and cancelled payments", desc: "Confirm failed or cancelled test payments do NOT unlock books in My Library." },
+            { id: "p4", title: "Remove the fake demo payment button before launch", desc: "Once real Test Mode passes review by Claude & Muse, swap out the Stage 1 fake payment screen and switch to Live Mode carefully." }
+          ]
+        },
+        {
+          id: "security",
+          title: "4. Real Accounts, Content & Legal",
+          desc: "Replace Stage 1 browser-only preview shortcuts before real readers sign up.",
+          items: [
+            { id: "s1", title: "Replace browser-only accounts with server login", desc: "Use real server authentication with properly hashed passwords. Never store plain-text passwords in production." },
+            { id: "s2", title: "Move Admin (AKASH-001) behind real server login", desc: "Protect adding/editing books and viewing customer orders with real server-side admin permissions." },
+            { id: "s3", title: "Confirm written rights for every book you sell", desc: "Only publish books Akash owns or where the seller gave written permission (per TEAM.md)." },
+            { id: "s4", title: "Add Privacy Policy, Terms & Refund Policy pages", desc: "Explain clearly how reader data, digital downloads, and refunds work in plain words." }
+          ]
+        },
+        {
+          id: "smoke",
+          title: "5. Final Pre-Launch Check",
+          desc: "One calm walk-through before sharing Medhira publicly.",
+          items: [
+            { id: "f1", title: "Test the live site on a real phone and desktop", desc: "Check zero console errors, no horizontal overflow, fast cover loading, and readable prices in ₹." },
+            { id: "f2", title: "Verify seller names, real prices, and downloadable files", desc: "Remove invented sample books (unless keeping demos clearly marked) and verify real ePub/PDF downloads work only after payment." }
+          ]
+        }
+      ];
+
+      const root = document.getElementById("checklist-root");
+      const progressLabel = document.getElementById("progress-label");
+      const progressFill = document.getElementById("progress-fill");
+      const progressHint = document.getElementById("progress-hint");
+      const resetBtn = document.getElementById("reset-checklist-btn");
+
+      function renderChecklist() {
+        const checks = getGoLiveChecks();
+        let total = 0;
+        let done = 0;
+
+        root.innerHTML = CHECKLIST_GROUPS.map(function (group) {
+          const itemsHtml = group.items.map(function (item) {
+            total += 1;
+            const isChecked = Boolean(checks[item.id]);
+            if (isChecked) done += 1;
+            return (
+              '<label class="checklist-item' + (isChecked ? " is-done" : "") + '">' +
+                '<input type="checkbox" data-item-id="' + escapeHtml(item.id) + '"' + (isChecked ? " checked" : "") + '>' +
+                '<div>' +
+                  '<div class="checklist-title">' + escapeHtml(item.title) + '</div>' +
+                  '<div class="checklist-desc">' + escapeHtml(item.desc) + '</div>' +
+                '</div>' +
+              '</label>'
+            );
+          }).join("");
+
+          return (
+            '<section class="checklist-group">' +
+              '<h2 class="section-title" style="font-size: 1.3rem;">' + escapeHtml(group.title) + '</h2>' +
+              '<p class="section-desc" style="margin-top: 4px;">' + escapeHtml(group.desc) + '</p>' +
+              '<div class="checklist-items">' + itemsHtml + '</div>' +
+            '</section>'
+          );
+        }).join("");
+
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        progressLabel.textContent = done + " of " + total + " steps complete (" + pct + "%)";
+        progressFill.style.width = pct + "%";
+
+        root.querySelectorAll('input[type="checkbox"]').forEach(function (box) {
+          box.addEventListener("change", function () {
+            const res = setGoLiveCheck(box.getAttribute("data-item-id"), box.checked);
+            if (!res.ok) {
+              progressHint.textContent = res.message;
+              progressHint.style.color = "#8f2424";
+              box.checked = !box.checked;
+              return;
+            }
+            progressHint.textContent = "Tick marks are saved in this browser.";
+            progressHint.style.color = "var(--ink-muted)";
+            renderChecklist();
+          });
+        });
+      }
+
+      resetBtn.addEventListener("click", function () {
+        if (!window.confirm("Clear all checklist tick marks in this browser?")) return;
+        if (!writeJson(STORAGE_KEYS.goLiveChecks, {})) {
+          showToast(STORAGE_BLOCKED_MESSAGE);
+          return;
+        }
+        showToast("Checklist reset.");
+        renderChecklist();
+      });
+
+      renderChecklist();
+    })();
+  </script>
+</body>
+</html>

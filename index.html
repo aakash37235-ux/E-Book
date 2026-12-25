@@ -73,7 +73,7 @@
               <h2 class="section-title">Now Trending</h2>
               <p class="section-desc">Fresh stories and practical guides readers are opening today.</p>
             </div>
-            <span class="section-count">3 books</span>
+            <span class="section-count" id="count-trending">3 books</span>
           </div>
           <div class="book-grid" id="grid-trending"></div>
         </div>
@@ -87,7 +87,7 @@
               <h2 class="section-title">Best Sellers</h2>
               <p class="section-desc">Most-loved sample picks from readers across India.</p>
             </div>
-            <span class="section-count">3 books</span>
+            <span class="section-count" id="count-bestsellers">3 books</span>
           </div>
           <div class="book-grid" id="grid-bestsellers"></div>
         </div>
@@ -101,7 +101,7 @@
               <h2 class="section-title">New Arrivals</h2>
               <p class="section-desc">Recently added releases, including bilingual and children's reads.</p>
             </div>
-            <span class="section-count">3 books</span>
+            <span class="section-count" id="count-new">3 books</span>
           </div>
           <div class="book-grid" id="grid-new"></div>
         </div>
@@ -115,7 +115,7 @@
               <h2 class="section-title">Award Winners</h2>
               <p class="section-desc">Standout sample editions celebrated for craft and clarity.</p>
             </div>
-            <span class="section-count">3 books</span>
+            <span class="section-count" id="count-awards">3 books</span>
           </div>
           <div class="book-grid" id="grid-awards"></div>
         </div>
@@ -150,17 +150,25 @@
       const searchIconSlot = document.getElementById("search-icon-slot");
       if (searchIconSlot) searchIconSlot.innerHTML = getSvgIcon("search");
 
-      function renderShelf(shelfKey, targetId) {
+      function renderShelf(shelfKey, targetId, countId) {
         const container = document.getElementById(targetId);
+        const countEl = document.getElementById(countId);
         if (!container) return;
         const books = getBooksByShelf(shelfKey);
+        if (countEl) {
+          countEl.textContent = books.length + (books.length === 1 ? " book" : " books");
+        }
+        if (books.length === 0) {
+          container.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1; margin-bottom: 0;"><p>No visible books on this shelf yet.</p></div>';
+          return;
+        }
         container.innerHTML = books.map(renderBookCardHtml).join("");
       }
 
-      renderShelf("trending", "grid-trending");
-      renderShelf("bestsellers", "grid-bestsellers");
-      renderShelf("new", "grid-new");
-      renderShelf("awards", "grid-awards");
+      renderShelf("trending", "grid-trending", "count-trending");
+      renderShelf("bestsellers", "grid-bestsellers", "count-bestsellers");
+      renderShelf("new", "grid-new", "count-new");
+      renderShelf("awards", "grid-awards", "count-awards");
 
       const categoryGrid = document.getElementById("category-grid");
       const filteredSection = document.getElementById("filtered-results-section");
@@ -211,7 +219,7 @@
           return;
         }
 
-        const matches = STORE_BOOKS.filter(function (book) {
+        const matches = getCatalogBooks().filter(function (book) {
           const matchesCat = !activeCategory || book.category === activeCategory;
           if (!matchesCat) return false;
           if (!query) return true;
