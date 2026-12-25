@@ -30,6 +30,11 @@ Rules for Antigravity:
 - Test it: no console errors, works on mobile, no page overflow.
 - When finished, report in plain words what was built, what files changed, and the pull request link. Akash passes that back to Muse for review before merging.
 
+## Status — 26 Dec 2026
+
+- Stage 1 store build is done and merged: PR #3, Medhira, merge commit 87d4acaadd5b69f8ecc167556fb3fd04cac3ff3e. Issue #2 is closed as completed.
+- Next work is admin side, help pages, and go live — see Issue #4. Assigned to Antigravity.
+
 ## The loop, every time
 
 1. Pick one small task, for example "book page" or "checkout". One task at a time.
