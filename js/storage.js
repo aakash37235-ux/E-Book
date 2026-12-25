@@ -9,12 +9,28 @@
  */
 
 const STORAGE_KEYS = {
-  users: "panna_preview_users_v1",
-  currentUserEmail: "panna_preview_current_user_v1",
-  cart: "panna_preview_cart_v1",
-  guestLibrary: "panna_preview_guest_library_v1",
-  orders: "panna_preview_orders_v1"
+  users: "medhira_preview_users_v1",
+  currentUserEmail: "medhira_preview_current_user_v1",
+  cart: "medhira_preview_cart_v1",
+  guestLibrary: "medhira_preview_guest_library_v1",
+  orders: "medhira_preview_orders_v1"
 };
+
+const STORAGE_BLOCKED_MESSAGE =
+  "Could not save in this browser (storage may be blocked in private mode or full). Your changes will disappear after a reload unless browser storage is allowed.";
+
+let lastStorageWriteFailed = false;
+
+function isStorageAvailable() {
+  try {
+    const testKey = "__medhira_storage_test__";
+    window.localStorage.setItem(testKey, "1");
+    window.localStorage.removeItem(testKey);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
 
 function readJson(key, fallback) {
   try {
@@ -32,6 +48,7 @@ function writeJson(key, value) {
     window.localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch (err) {
+    lastStorageWriteFailed = true;
     console.warn("Could not save to browser storage:", key, err);
     return false;
   }
@@ -44,7 +61,7 @@ function getUsers() {
 }
 
 function saveUsers(users) {
-  writeJson(STORAGE_KEYS.users, users);
+  return writeJson(STORAGE_KEYS.users, users);
 }
 
 function getCurrentUser() {
@@ -66,8 +83,8 @@ function signUpUser(name, email, password) {
   if (cleanEmail.indexOf("@") === -1) {
     return { ok: false, message: "Please enter a valid email address." };
   }
-  if (cleanPassword.length < 4) {
-    return { ok: false, message: "Use at least 4 characters for your preview password." };
+  if (cleanPassword.length < 6) {
+    return { ok: false, message: "Use at least 6 characters for your preview password." };
   }
 
   const users = getUsers();
@@ -89,9 +106,12 @@ function signUpUser(name, email, password) {
   };
 
   users.push(newUser);
-  saveUsers(users);
-  writeJson(STORAGE_KEYS.currentUserEmail, cleanEmail);
-  writeJson(STORAGE_KEYS.guestLibrary, []);
+  if (!saveUsers(users) || !writeJson(STORAGE_KEYS.currentUserEmail, cleanEmail)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  if (guestLibrary.length > 0) {
+    writeJson(STORAGE_KEYS.guestLibrary, []);
+  }
 
   return { ok: true, user: newUser };
 }
@@ -122,16 +142,20 @@ function signInUser(email, password) {
         match.library.push(item);
       }
     });
-    saveUsers(users);
+    if (!saveUsers(users)) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
     writeJson(STORAGE_KEYS.guestLibrary, []);
   }
 
-  writeJson(STORAGE_KEYS.currentUserEmail, cleanEmail);
+  if (!writeJson(STORAGE_KEYS.currentUserEmail, cleanEmail)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
   return { ok: true, user: match };
 }
 
 function signOutUser() {
-  writeJson(STORAGE_KEYS.currentUserEmail, null);
+  return writeJson(STORAGE_KEYS.currentUserEmail, null);
 }
 
 /* ---------- Cart ---------- */
@@ -144,21 +168,24 @@ function addToCart(bookId) {
   const ids = getCartIds();
   if (ids.indexOf(bookId) === -1) {
     ids.push(bookId);
-    writeJson(STORAGE_KEYS.cart, ids);
-    return true;
+    const saved = writeJson(STORAGE_KEYS.cart, ids);
+    if (!saved) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
+    return { ok: true, added: true };
   }
-  return false;
+  return { ok: true, added: false };
 }
 
 function removeFromCart(bookId) {
   const ids = getCartIds().filter(function (id) {
     return id !== bookId;
   });
-  writeJson(STORAGE_KEYS.cart, ids);
+  return writeJson(STORAGE_KEYS.cart, ids);
 }
 
 function clearCart() {
-  writeJson(STORAGE_KEYS.cart, []);
+  return writeJson(STORAGE_KEYS.cart, []);
 }
 
 /* ---------- My Library (Sample Purchases) ---------- */
@@ -193,6 +220,8 @@ function addBooksToLibrary(bookIds, buyerInfo) {
     };
   };
 
+  let librarySaved = false;
+
   if (user) {
     const users = getUsers();
     const idx = users.findIndex(function (u) {
@@ -206,7 +235,7 @@ function addBooksToLibrary(bookIds, buyerInfo) {
           users[idx].library.unshift(makeEntry(id));
         }
       });
-      saveUsers(users);
+      librarySaved = saveUsers(users);
     }
   } else {
     const guest = readJson(STORAGE_KEYS.guestLibrary, []);
@@ -216,7 +245,11 @@ function addBooksToLibrary(bookIds, buyerInfo) {
         guest.unshift(makeEntry(id));
       }
     });
-    writeJson(STORAGE_KEYS.guestLibrary, guest);
+    librarySaved = writeJson(STORAGE_KEYS.guestLibrary, guest);
+  }
+
+  if (!librarySaved) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
 
   const orders = readJson(STORAGE_KEYS.orders, []);
@@ -229,7 +262,11 @@ function addBooksToLibrary(bookIds, buyerInfo) {
     buyerAddress: buyerInfo && buyerInfo.address ? buyerInfo.address : "",
     samplePurchase: true
   });
-  writeJson(STORAGE_KEYS.orders, orders);
+  const ordersSaved = writeJson(STORAGE_KEYS.orders, orders);
 
-  return orderId;
+  return {
+    ok: true,
+    orderId: orderId,
+    warning: ordersSaved ? null : "Book saved to your library, but order history could not be saved in browser storage."
+  };
 }

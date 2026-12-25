@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Book Details — Panna E-Book Store</title>
+  <title>Book Details — Medhira E-Book Store</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <meta name="description" content="Read 3 free sample pages, view seller details, format, and rupee pricing on Panna E-Book Store.">
+  <meta name="description" content="Read 3 free sample pages, view seller details, format, and rupee pricing on Medhira E-Book Store.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -49,7 +49,7 @@
         return;
       }
 
-      document.title = book.title + " — Panna E-Book Store";
+      document.title = book.title + " — Medhira E-Book Store";
       const savings = Math.max(0, book.mrp - book.price);
       const owned = isBookInLibrary(book.id);
       const inCart = getCartIds().indexOf(book.id) !== -1;
@@ -109,6 +109,7 @@
                 '<span class="detail-price-off">' + escapeHtml(book.discountPercent) + '% OFF</span>' +
               '</div>' +
               '<p class="detail-save-note">You save ' + formatRupees(savings) + ' · Demo preview (no real payment is taken)</p>' +
+              '<div id="book-action-error"></div>' +
               '<div class="detail-actions">' +
                 (owned
                   ? '<a href="library.html?read=' + encodeURIComponent(book.id) + '" class="btn btn-forest btn-lg" id="read-in-library-btn">Read in My Library</a>'
@@ -144,10 +145,22 @@
           '</div>' +
         '</div>';
 
+      const actionError = document.getElementById("book-action-error");
+      function showActionError(msg) {
+        if (actionError) {
+          actionError.innerHTML = '<div class="form-message is-error" role="alert" style="margin-top: 12px; margin-bottom: 0;">' + escapeHtml(msg) + '</div>';
+        }
+        showToast("Could not save in this browser");
+      }
+
       const buyNowBtn = document.getElementById("buy-now-btn");
       if (buyNowBtn) {
         buyNowBtn.addEventListener("click", function () {
-          addToCart(book.id);
+          const res = addToCart(book.id);
+          if (!res.ok) {
+            showActionError(res.message);
+            return;
+          }
           window.location.href = "cart.html";
         });
       }
@@ -159,7 +172,11 @@
             window.location.href = "cart.html";
             return;
           }
-          addToCart(book.id);
+          const res = addToCart(book.id);
+          if (!res.ok) {
+            showActionError(res.message);
+            return;
+          }
           updateHeaderCounts();
           addCartBtn.textContent = "In Cart — View Cart";
           showToast('Added "' + book.title + '" to your cart');

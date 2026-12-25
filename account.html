@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Account — Panna E-Book Store</title>
+  <title>Account — Medhira E-Book Store</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
   <meta name="description" content="Sign up or sign in to save your sample ebook library in this browser preview.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -80,7 +80,10 @@
             '</div>';
 
           document.getElementById("signout-btn").addEventListener("click", function () {
-            signOutUser();
+            if (!signOutUser()) {
+              showToast("Could not update sign-out state in browser storage.");
+              return;
+            }
             feedback = { type: "success", text: "You have signed out." };
             renderAccountView();
           });
@@ -103,8 +106,8 @@
                   '<input class="form-input" type="email" id="signup-email" name="email" placeholder="e.g. priya@example.com" required>' +
                 '</div>' +
                 '<div class="form-group">' +
-                  '<label class="form-label" for="signup-password">Password (use a fake test password)</label>' +
-                  '<input class="form-input" type="password" id="signup-password" name="password" placeholder="e.g. test1234" required>' +
+                  '<label class="form-label" for="signup-password">Password (at least 6 characters — use a fake test password)</label>' +
+                  '<input class="form-input" type="password" id="signup-password" name="password" minlength="6" placeholder="e.g. test1234" required>' +
                 '</div>' +
                 '<button type="submit" class="btn btn-primary btn-lg btn-block" id="signup-submit-btn">Create Preview Account</button>' +
               '</form>'

@@ -43,6 +43,16 @@ function renderSiteHeader(activePage) {
   const cartCount = getCartIds().length;
   const libraryCount = getLibraryEntries().length;
   const firstName = user ? user.name.trim().split(/\s+/)[0] : "";
+  const storageWarningHtml = !isStorageAvailable()
+    ? (
+        '<div class="storage-alert-strip" role="alert">' +
+          '<div class="container preview-strip-inner">' +
+            '<strong>Browser storage is blocked:</strong> ' +
+            'This preview cannot save accounts, cart items, or library books across reloads (for example, in strict private mode).' +
+          '</div>' +
+        '</div>'
+      )
+    : "";
 
   headerEl.innerHTML =
     '<div class="preview-strip" role="note">' +
@@ -50,12 +60,13 @@ function renderSiteHeader(activePage) {
         '<span><strong>Stage 1 Preview:</strong> Sample ebooks only. Checkout takes no real money, and accounts stay in your browser.</span>' +
       '</div>' +
     '</div>' +
+    storageWarningHtml +
     '<div class="header-main">' +
       '<div class="container header-inner">' +
-        '<a href="index.html" class="brand" aria-label="Panna E-Book Store Home">' +
+        '<a href="index.html" class="brand" aria-label="Medhira E-Book Store Home">' +
           '<span class="brand-mark" aria-hidden="true">' + getSvgIcon("book") + '</span>' +
           '<span class="brand-text">' +
-            '<span class="brand-name">Panna</span>' +
+            '<span class="brand-name">Medhira</span>' +
             '<span class="brand-tag">Indian E-Book Store</span>' +
           '</span>' +
         '</a>' +
@@ -90,7 +101,7 @@ function renderSiteFooter() {
         '<div class="brand brand-footer">' +
           '<span class="brand-mark" aria-hidden="true">' + getSvgIcon("book") + '</span>' +
           '<span class="brand-text">' +
-            '<span class="brand-name">Panna</span>' +
+            '<span class="brand-name">Medhira</span>' +
             '<span class="brand-tag">Indian E-Book Store</span>' +
           '</span>' +
         '</div>' +
@@ -121,7 +132,7 @@ function renderSiteFooter() {
     '</div>' +
     '<div class="footer-bottom">' +
       '<div class="container footer-bottom-inner">' +
-        '<span>Panna E-Book Store — Stage 1 Preview</span>' +
+        '<span>Medhira E-Book Store — Stage 1 Preview</span>' +
         '<span>Browser-only demo • Zero real payments</span>' +
       '</div>' +
     '</div>';

@@ -1,5 +1,5 @@
 /*
- * Panna E-Book Store — Clean Light Indian Bookstore Styles
+ * Medhira E-Book Store — Clean Light Indian Bookstore Styles
  * Stage 1 Preview — Vanilla CSS, mobile-first, zero horizontal overflow.
  */
 
@@ -129,6 +129,13 @@ p {
   padding-top: 7px;
   padding-bottom: 7px;
   text-align: center;
+}
+
+.storage-alert-strip {
+  background: #8f2424;
+  color: #fff8f8;
+  font-size: 0.82rem;
+  line-height: 1.4;
 }
 
 .site-header {

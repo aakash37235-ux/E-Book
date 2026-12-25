@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Checkout — Panna E-Book Store</title>
+  <title>Checkout — Medhira E-Book Store</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
   <meta name="description" content="Complete a fake demo checkout to save sample ebooks to My Library. No real payment or money is taken.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -144,16 +144,23 @@
 
         errorBox.innerHTML = "";
         const purchasedIds = books.map(function (b) { return b.id; });
-        const orderId = addBooksToLibrary(purchasedIds, { name: name, email: email, address: address });
-        clearCart();
+        const result = addBooksToLibrary(purchasedIds, { name: name, email: email, address: address });
+        if (!result.ok) {
+          errorBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(result.message) + '</div>';
+          return;
+        }
+        const cartCleared = clearCart();
         renderSiteHeader("library");
+
+        const extraWarn = result.warning || (!cartCleared ? "Book saved, but your cart could not be cleared in browser storage." : "");
 
         root.innerHTML =
           '<div class="confirm-card">' +
             '<span class="sample-badge">Sample purchase complete</span>' +
             '<h2 class="confirm-title">Added to My Library!</h2>' +
+            (extraWarn ? '<div class="form-message is-error" role="alert">' + escapeHtml(extraWarn) + '</div>' : '') +
             '<p style="color: var(--ink-secondary); margin-bottom: 14px;">' +
-              'Thank you, <strong>' + escapeHtml(name) + '</strong>. Order reference <strong>' + escapeHtml(orderId) + '</strong> was recorded in your browser only. ' +
+              'Thank you, <strong>' + escapeHtml(name) + '</strong>. Order reference <strong>' + escapeHtml(result.orderId) + '</strong> was recorded in your browser only. ' +
               '<strong>No real payment was taken.</strong>' +
             '</p>' +
             '<div class="info-box">' +
