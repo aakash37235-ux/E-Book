@@ -1,7 +1,11 @@
 {
   "rewrites": [
     {
-      "source": "/((?!assets/|manifest\\.json$|robots\\.txt$|sitemap\\.xml$|sw\\.js$).*)",
+      "source": "/api/:path*",
+      "destination": "https://medhira-api.onrender.com/api/:path*"
+    },
+    {
+      "source": "/((?!api/|assets/|manifest\\.json$|robots\\.txt$|sitemap\\.xml$|sw\\.js$).*)",
       "destination": "/index.html"
     }
   ],

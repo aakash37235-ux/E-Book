@@ -12,18 +12,18 @@
 
 *(Note: Free Render instances sleep after ~15 minutes idle and wake up in ~20–30 seconds on the first visit. That is completely free and great for launch testing.)*
 
-## How the Frontend Reaches the Backend (No `localhost`!)
-- Locally, Vite forwards `/api/*` → `http://127.0.0.1:8000`.
-- On **Vercel production**, you have two clean options:
-  1. **Recommended (same-origin cookies — works best on iPhone Safari):** Add a rewrite in `frontend/vercel.json` right **above** the SPA fallback:
-     ```json
-     { "source": "/api/(.*)", "destination": "https://YOUR-RENDER-SERVICE.onrender.com/api/$1" }
-     ```
-     and leave `VITE_API_BASE_URL` empty.
-  2. **Direct URL:** Set `VITE_API_BASE_URL=https://YOUR-RENDER-SERVICE.onrender.com` in Vercel Environment Variables (and set `CORS_ORIGINS=https://e-book-one-sigma.vercel.app` on Render).
+## How the Frontend Reaches the Backend (Built In — No Manual Step!)
+- **Locally:** Vite forwards `/api/*` → `http://127.0.0.1:8000` (leave `VITE_API_BASE_URL` empty).
+- **On Vercel production:** `frontend/vercel.json` **already includes** a same-origin rewrite right above the SPA fallback:
+  ```json
+  { "source": "/api/:path*", "destination": "https://medhira-api.onrender.com/api/:path*" }
+  ```
+  - Leave `VITE_API_BASE_URL` **empty** on Vercel so every request stays same-origin and `SameSite=Lax` **HttpOnly** session cookies work cleanly on desktop and iPhone Safari.
+  - **Do not** point `VITE_API_BASE_URL` at a different origin unless you also switch session cookies to cross-site settings — otherwise sign-in cookies will not travel on cross-site API calls.
+  - If Render gives your backend a different URL than `https://medhira-api.onrender.com`, change that single destination line in `frontend/vercel.json`.
 
 ## SPA Fallback (No More 404s on Refresh)
-`frontend/vercel.json` rewrites every non-asset route (`/book/b01`, `/library`, `/cart`, `/account`, `/sell`, `/admin`, `/owner`, `/help`) to `/index.html`, while keeping `/assets/*`, `/manifest.json`, `/robots.txt`, `/sitemap.xml`, and `/sw.js` served directly.
+`frontend/vercel.json` rewrites every non-API, non-asset route (`/book/b01`, `/library`, `/cart`, `/account`, `/sell`, `/admin`, `/owner`, `/help`) to `/index.html`, while keeping `/api/*`, `/assets/*`, `/manifest.json`, `/robots.txt`, `/sitemap.xml`, and `/sw.js` handled directly.
 
 ## Safe Cutover Order (Only When Akash Says Go!)
 1. Create a free **Neon** or **Supabase** Postgres database and copy its `DATABASE_URL`.
