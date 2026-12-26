@@ -75,7 +75,7 @@
         subtitle.textContent = "Viewing sample purchases saved in this browser. Sign in on the Account page to link them to a preview profile.";
       }
 
-      const entries = getLibraryEntries();
+      const entries = getVisibleLibraryEntries();
 
       if (entries.length === 0) {
         root.innerHTML =
@@ -86,23 +86,41 @@
           '</div>';
       } else {
         const cardsHtml = entries.map(function (entry) {
-          const book = getBookById(entry.bookId);
+          // Owners keep a deleted book: resolve it from the catalog first,
+          // otherwise from the retained copy kept at delete time (Issue #30).
+          const book = getOwnedBookById(entry.bookId);
           if (!book) return "";
+          const inCatalog = getBookById(entry.bookId) !== null;
           const dateLabel = entry.purchasedAt
             ? new Date(entry.purchasedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
             : "Today";
           const fileTag = book.hasUploadedPdf
             ? ' · Uploaded PDF (' + formatFileSize(book.pdfSizeBytes) + ')'
             : '';
+          // A deleted book is no longer on sale, so its cover is not a link
+          // to the store page (which says "Book not found") — but Read works.
+          const coverHtml =
+            '<div class="book-cover-wrap">' +
+              renderBookCoverImgHtml(book, "book-cover-img") +
+              '<div class="book-cover-overlay">' +
+                '<span class="cover-title">' + escapeHtml(book.title) + '</span>' +
+                '<span class="cover-author">' + escapeHtml(book.author) + '</span>' +
+              '</div>' +
+            '</div>';
+          const coverLinkHtml = inCatalog
+            ? '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="book-cover-wrap">' +
+              renderBookCoverImgHtml(book, "book-cover-img") +
+              '<div class="book-cover-overlay">' +
+                '<span class="cover-title">' + escapeHtml(book.title) + '</span>' +
+                '<span class="cover-author">' + escapeHtml(book.author) + '</span>' +
+              '</div>' +
+            '</a>'
+            : coverHtml;
+          const keptNoteHtml = inCatalog ? '' :
+            '<p style="font-size: 0.8rem; color: var(--ink-muted); margin-bottom: 6px;">No longer on sale — kept in your library.</p>';
           return (
             '<article class="library-card">' +
-              '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="book-cover-wrap">' +
-                renderBookCoverImgHtml(book, "book-cover-img") +
-                '<div class="book-cover-overlay">' +
-                  '<span class="cover-title">' + escapeHtml(book.title) + '</span>' +
-                  '<span class="cover-author">' + escapeHtml(book.author) + '</span>' +
-                '</div>' +
-              '</a>' +
+              coverLinkHtml +
               '<div class="library-card-body">' +
                 '<span class="sample-badge">Sample purchase</span>' +
                 '<h2 class="book-title">' + escapeHtml(book.title) + '</h2>' +
@@ -110,6 +128,7 @@
                 '<p style="font-size: 0.8rem; color: var(--ink-muted); margin-bottom: 6px;">' +
                   escapeHtml(book.format) + ' · Saved ' + escapeHtml(dateLabel) + escapeHtml(fileTag) +
                 '</p>' +
+                keptNoteHtml +
                 '<button type="button" class="btn btn-forest btn-block read-book-btn" data-book-id="' + escapeHtml(book.id) + '">Read</button>' +
               '</div>' +
             '</article>'
@@ -216,7 +235,12 @@
       }
 
       function openReader(bookId) {
-        const book = getBookById(bookId);
+        // Owners keep a deleted book: resolve it from the retained copy kept
+        // at delete time when it is no longer in the catalog (Issue #30).
+        // The retained copy carries the text sample pages, and the uploaded
+        // cover/PDF files are kept too, so Read works for story books and
+        // picture books alike.
+        const book = getOwnedBookById(bookId);
         if (!book) return;
         activeBook = book;
         pageIndex = 0;
