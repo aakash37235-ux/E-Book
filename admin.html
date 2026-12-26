@@ -113,7 +113,7 @@
             '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
               '<div class="panel">' +
                 '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Set Up Passcode for AKASH-001</h2>' +
-                '<p class="section-desc" style="margin-bottom: 18px;">First visit on this browser for store owner Akash Prabhu. Choose a fake 6+ character preview passcode and optional email for email login and forgot-password reset (no SMS is used, and no secret keys are stored in GitHub).</p>' +
+                '<p class="section-desc" style="margin-bottom: 18px;">First visit on this browser for store owner Akash. Choose a fake 6+ character preview passcode and optional email for email login and forgot-password reset (no SMS is used, and no secret keys are stored in GitHub).</p>' +
                 (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') +
                 '<form id="owner-setup-form" novalidate>' +
                   '<div class="form-group">' +
@@ -839,7 +839,7 @@
                     '</div>' +
                     '<p class="review-comment">' + escapeHtml(r.comment) + '</p>' +
                     (r.reported
-                      ? '<div class="review-meta" style="margin-top: 8px; color: #9b1c1c;">Reported to Akash Prabhu (AKASH-001): ' + escapeHtml(r.reportReason) + '</div>'
+                      ? '<div class="review-meta" style="margin-top: 8px; color: #9b1c1c;">Reported to Akash (AKASH-001): ' + escapeHtml(r.reportReason) + '</div>'
                       : '<div class="review-actions">' +
                           '<button type="button" class="btn btn-secondary btn-sm report-toggle-btn" data-review-id="' + escapeHtml(r.id) + '">Report to Admin</button>' +
                         '</div>' +
@@ -875,7 +875,7 @@
             '<div class="panel" style="max-width: 680px;">' +
               '<h3 class="section-title" style="font-size: 1.2rem; margin-bottom: 6px;">Send Feedback to Website Admin</h3>' +
               '<p class="section-desc" style="margin-bottom: 14px;">Share problems, suggestions, or comments about Medhira or the Seller Dashboard. ' +
-                '<strong>Private:</strong> this goes only to website admin <strong>Akash Prabhu (AKASH-001)</strong> in the Owner Dashboard — never shown publicly, never to buyers, and never to other sellers.</p>' +
+                '<strong>Private:</strong> this goes only to website admin <strong>Akash (AKASH-001)</strong> in the Owner Dashboard — never shown publicly, never to buyers, and never to other sellers.</p>' +
               '<div id="sfb-msg"></div>' +
               '<form id="seller-feedback-form" novalidate>' +
                 '<div class="form-group">' +
@@ -889,7 +889,7 @@
                 '</div>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="sfb-message">Your Feedback for Admin</label>' +
-                  '<textarea class="form-textarea" id="sfb-message" maxlength="1500" placeholder="Tell Akash Prabhu what is working well or what needs fixing..." required></textarea>' +
+                  '<textarea class="form-textarea" id="sfb-message" maxlength="1500" placeholder="Tell Akash what is working well or what needs fixing..." required></textarea>' +
                 '</div>' +
                 '<button type="submit" class="btn btn-primary" id="sfb-submit-btn">Send Privately to Admin</button>' +
               '</form>' +
@@ -1072,7 +1072,7 @@
               showToast(res.message);
               return;
             }
-            showToast("Comment reported to admin Akash Prabhu (AKASH-001).");
+            showToast("Comment reported to admin Akash (AKASH-001).");
             renderDashboard(seller);
           });
         });
@@ -1093,7 +1093,7 @@
               return;
             }
             sfbForm.reset();
-            msgBox.innerHTML = '<div class="form-message is-success" role="status">Feedback sent privately to website admin Akash Prabhu (AKASH-001). Only the owner can read it.</div>';
+            msgBox.innerHTML = '<div class="form-message is-success" role="status">Feedback sent privately to website admin Akash (AKASH-001). Only the owner can read it.</div>';
             showToast("Feedback sent privately to admin.");
           });
         }
