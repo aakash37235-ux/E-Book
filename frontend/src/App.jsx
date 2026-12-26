@@ -10,7 +10,9 @@ import { CheckoutPage } from "./pages/CheckoutPage";
 import { AccountPage } from "./pages/AccountPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { HelpPage } from "./pages/HelpPage";
-import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { SellPage } from "./pages/SellPage";
+import { AdminPage } from "./pages/AdminPage";
+import { OwnerPage } from "./pages/OwnerPage";
 
 export function App() {
   return (
@@ -27,33 +29,9 @@ export function App() {
             <Route path="/account" element={<AccountPage />} />
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/help" element={<HelpPage />} />
-            <Route
-              path="/sell"
-              element={
-                <ComingSoonPage
-                  title="Sell Your Books"
-                  desc="Seller sign-up and unique Seller ID generation are already live on the Python backend and will connect to the React UI in Phase 3."
-                />
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <ComingSoonPage
-                  title="Seller Dashboard"
-                  desc="Book management, cover/PDF uploads, orders, buyer reviews, and feedback inbox will land in Phase 3."
-                />
-              }
-            />
-            <Route
-              path="/owner"
-              element={
-                <ComingSoonPage
-                  title="Owner Dashboard (AKASH-001)"
-                  desc="Revenue, 20%/80% commission totals, sellers/buyers lists, moderation, and seller feedback inbox will land in Phase 3."
-                />
-              }
-            />
+            <Route path="/sell" element={<SellPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/owner" element={<OwnerPage />} />
           </Routes>
         </main>
         <Footer />

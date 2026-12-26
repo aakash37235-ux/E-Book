@@ -129,3 +129,8 @@ class ReviewReportRequest(StrictModel):
 
 class FeedbackRequest(StrictModel):
     message: str = Field(min_length=3, max_length=1500)
+
+
+class ReviewModerationRequest(StrictModel):
+    is_hidden: bool
+

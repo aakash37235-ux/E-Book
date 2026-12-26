@@ -44,7 +44,7 @@ export function CartPage() {
             {items.map((book) => (
               <div key={book.id} className="cart-item">
                 <div className="cart-thumb">
-                  <img src={normalizeAssetUrl(book.cover)} alt={book.title} width="82" height="109" />
+                  <img src={book.cover_image_url || normalizeAssetUrl(book.cover)} alt={book.title} width="82" height="109" />
                 </div>
                 <div>
                   <div className="cart-item-title">

@@ -1,0 +1,359 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { apiRequest } from "../api";
+import { formatRupees } from "../config";
+import { useStore } from "../context/StoreContext";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+
+export function OwnerPage() {
+  const { user, authLoaded, setUser, refreshLibrary, showToast } = useStore();
+  const [setupStatus, setSetupStatus] = useState(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [setupKey, setSetupKey] = useState("");
+  const [gateErr, setGateErr] = useState("");
+
+  const [tab, setTab] = useState("sellers");
+  const [analytics, setAnalytics] = useState(null);
+  const [buyers, setBuyers] = useState([]);
+  const [books, setBooks] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [feedback, setFeedback] = useState([]);
+  const [reportedOnly, setReportedOnly] = useState(false);
+  const [deleteRev, setDeleteRev] = useState(null);
+
+  const isOwner = user && user.role === "owner" && user.seller_id === "AKASH-001";
+
+  useEffect(() => {
+    document.title = "Owner Dashboard (AKASH-001) — Medhira E-Book Store";
+    apiRequest("/api/owner/setup-status")
+      .then((d) => setSetupStatus(d))
+      .catch(() => setSetupStatus({ configured: true, requires_setup_key: false }));
+  }, []);
+
+  const loadOwnerData = useCallback(async () => {
+    if (!isOwner) return;
+    try {
+      const [a, bu, bo, o, r, fb] = await Promise.all([
+        apiRequest("/api/owner/analytics"),
+        apiRequest("/api/owner/buyers"),
+        apiRequest("/api/owner/books"),
+        apiRequest("/api/owner/orders"),
+        apiRequest(`/api/owner/reviews${reportedOnly ? "?reported_only=1" : ""}`),
+        apiRequest("/api/owner/feedback"),
+      ]);
+      setAnalytics(a);
+      setBuyers(bu.buyers || []);
+      setBooks(bo.books || []);
+      setOrders(o.orders || []);
+      setReviews(r.reviews || []);
+      setFeedback(fb.feedback || []);
+    } catch {
+      // Non-fatal
+    }
+  }, [isOwner, reportedOnly]);
+
+  useEffect(() => {
+    loadOwnerData();
+  }, [loadOwnerData]);
+
+  const handleSetup = async (e) => {
+    e.preventDefault();
+    setGateErr("");
+    try {
+      const res = await apiRequest("/api/owner/setup", {
+        method: "POST",
+        body: { email, password, setup_key: setupKey },
+      });
+      setUser(res.user);
+      setPassword("");
+      setSetupStatus({ configured: true, requires_setup_key: false });
+      await refreshLibrary(res.user);
+      showToast("Owner account AKASH-001 configured.");
+    } catch (err) {
+      setGateErr(err.message);
+    }
+  };
+
+  const handleSignIn = async (e) => {
+    e.preventDefault();
+    setGateErr("");
+    try {
+      const res = await apiRequest("/api/auth/signin", {
+        method: "POST",
+        body: { identifier: email || "AKASH-001", password },
+      });
+      setUser(res.user);
+      setPassword("");
+      await refreshLibrary(res.user);
+      if (res.user.role !== "owner") {
+        setGateErr("Only owner AKASH-001 can open this dashboard.");
+      }
+    } catch (err) {
+      setGateErr(err.message);
+    }
+  };
+
+  const handleToggleReview = async (r) => {
+    try {
+      await apiRequest(`/api/owner/reviews/${r.id}`, {
+        method: "PATCH",
+        body: { is_hidden: !r.is_hidden },
+      });
+      showToast(r.is_hidden ? "Review restored." : "Review hidden.");
+      await loadOwnerData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleDeleteReview = async () => {
+    if (!deleteRev) return;
+    const id = deleteRev.id;
+    setDeleteRev(null);
+    try {
+      await apiRequest(`/api/owner/reviews/${id}`, { method: "DELETE" });
+      showToast("Review deleted.");
+      await loadOwnerData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  if (!authLoaded || !setupStatus) {
+    return <div className="container loading-state">Checking owner access…</div>;
+  }
+
+  if (!setupStatus.configured) {
+    return (
+      <div className="container narrow-wrap">
+        <div className="page-header">
+          <h1 className="page-title">Owner Setup (AKASH-001)</h1>
+          <p className="page-subtitle">First-time setup for store owner <strong>Akash Prabhu</strong>. No passcode is hardcoded in GitHub.</p>
+        </div>
+        <form className="panel" onSubmit={handleSetup}>
+          {gateErr && <div className="form-message is-error" role="alert">{gateErr}</div>}
+          <div className="form-group">
+            <label className="form-label" htmlFor="ow-email">Owner Email</label>
+            <input id="ow-email" type="email" className="form-input" autoComplete="email" spellCheck="false" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="ow-pass">Choose Owner Passcode (6+ characters)</label>
+            <input id="ow-pass" type="password" className="form-input" autoComplete="new-password" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </div>
+          {setupStatus.requires_setup_key && (
+            <div className="form-group">
+              <label className="form-label" htmlFor="ow-key">Server Setup Key</label>
+              <input id="ow-key" type="password" className="form-input" value={setupKey} onChange={(e) => setSetupKey(e.target.value)} required />
+            </div>
+          )}
+          <button type="submit" className="btn btn-primary btn-lg btn-block">Complete Owner Setup</button>
+        </form>
+      </div>
+    );
+  }
+
+  if (!isOwner) {
+    return (
+      <div className="container narrow-wrap">
+        <div className="page-header">
+          <h1 className="page-title">Owner Dashboard (AKASH-001)</h1>
+          <p className="page-subtitle">Only website owner <strong>Akash Prabhu (AKASH-001)</strong> can access this page.</p>
+        </div>
+        <form className="panel" onSubmit={handleSignIn}>
+          {gateErr && <div className="form-message is-error" role="alert">{gateErr}</div>}
+          {user && !gateErr && (
+            <div className="form-message is-error" role="alert">
+              You are signed in as {user.name} ({user.role}), not AKASH-001.
+            </div>
+          )}
+          <div className="form-group">
+            <label className="form-label" htmlFor="ow-id">Owner Email or AKASH-001</label>
+            <input id="ow-id" className="form-input" autoComplete="username" spellCheck="false" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="AKASH-001" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="ow-pin">Owner Passcode</label>
+            <input id="ow-pin" type="password" className="form-input" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </div>
+          <button type="submit" className="btn btn-primary btn-lg btn-block">Open Owner Dashboard</button>
+        </form>
+      </div>
+    );
+  }
+
+  if (!analytics) {
+    return (
+      <div className="container" style={{ paddingBottom: 56 }}>
+        <div className="page-header">
+          <h1 className="page-title">Owner Dashboard (AKASH-001)</h1>
+          <p className="page-subtitle">Store-wide totals, 20% / 80% commission split, ratings moderation, and private seller feedback inbox.</p>
+        </div>
+        <div className="loading-state">Loading store analytics…</div>
+      </div>
+    );
+  }
+
+  const t = analytics.totals;
+
+  return (
+    <div className="container" style={{ paddingBottom: 56 }}>
+      <div className="page-header">
+        <div className="admin-header-bar">
+          <div>
+            <h1 className="page-title">Owner Dashboard (AKASH-001)</h1>
+            <p className="page-subtitle">Store-wide totals, 20% / 80% commission split, ratings moderation, and private seller feedback inbox.</p>
+          </div>
+          <Link to="/admin" className="btn btn-secondary btn-sm">Manage My Books</Link>
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 12, marginBottom: 24 }}>
+        <div className="stat-card"><div className="stat-label">Total Revenue</div><div className="stat-value">{formatRupees(t.total_revenue)}</div></div>
+        <div className="stat-card"><div className="stat-label">Medhira 20% Commission</div><div className="stat-value" style={{ color: "var(--forest)" }}>{formatRupees(t.total_commission)}</div></div>
+        <div className="stat-card"><div className="stat-label">Paid to Sellers (80%)</div><div className="stat-value" style={{ color: "var(--accent)" }}>{formatRupees(t.total_seller_payout)}</div></div>
+        <div className="stat-card"><div className="stat-label">Number of Sellers</div><div className="stat-value">{t.sellers_count}</div></div>
+        <div className="stat-card"><div className="stat-label">Number of Buyers</div><div className="stat-value">{t.buyers_count}</div></div>
+        <div className="stat-card"><div className="stat-label">Number of Books</div><div className="stat-value">{t.books_count}</div></div>
+        <div className="stat-card"><div className="stat-label">Number of Orders</div><div className="stat-value">{t.orders_count}</div></div>
+      </div>
+
+      <div className="tabs-row" role="tablist">
+        {[
+          ["sellers", `Sellers (${t.sellers_count})`],
+          ["buyers", `Buyers (${buyers.length})`],
+          ["books", `All Books (${books.length})`],
+          ["orders", `Orders (${orders.length})`],
+          ["reviews", `Ratings Moderation (${reviews.length})`],
+          ["feedback", `Feedback Inbox (${feedback.length})`],
+        ].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`tab-btn${tab === k ? " is-active" : ""}`} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "sellers" && (
+        <div>
+          {(analytics?.sellers || []).map((s) => (
+            <div key={s.seller_id} className="panel" style={{ marginBottom: 10, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <div>
+                <strong>{s.name}</strong> <span className="sample-badge">{s.seller_id}</span>
+                <p style={{ color: "var(--ink-secondary)", fontSize: "0.88rem", marginTop: 4 }}>{s.city || "India"} • Role: {s.role}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === "buyers" && (
+        <div>
+          {buyers.length === 0 ? (
+            <div className="empty-state"><h2>No buyers signed up yet</h2><p>Reader accounts will appear here.</p></div>
+          ) : (
+            buyers.map((b) => (
+              <div key={b.id} className="panel" style={{ marginBottom: 10 }}>
+                <strong>{b.name}</strong> — {b.email} • <strong>{b.books_bought}</strong> books bought
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === "books" && (
+        <div>
+          {books.map((b) => (
+            <div key={b.id} className="panel" style={{ marginBottom: 10, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <div>
+                <strong>{b.title}</strong> by {b.author} {b.is_hidden && <span className="sample-badge" style={{ background: "#fdecec", color: "#8f2424" }}>Hidden</span>}
+                <p style={{ color: "var(--ink-secondary)", fontSize: "0.86rem", marginTop: 3 }}>
+                  Managed by {b.seller.seller_id} • {b.category} • {formatRupees(b.price)}
+                </p>
+              </div>
+              <Link to={`/book/${encodeURIComponent(b.id)}`} className="btn btn-secondary btn-sm">View</Link>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === "orders" && (
+        <div>
+          {orders.length === 0 ? (
+            <div className="empty-state"><h2>No orders yet</h2><p>Completed demo/test orders will appear here.</p></div>
+          ) : (
+            orders.map((o) => (
+              <div key={o.order_code} className="panel" style={{ marginBottom: 10 }}>
+                <div className="review-card-head">
+                  <strong>{o.order_code} — {o.buyer_name}</strong>
+                  <strong>{formatRupees(o.total_amount)}</strong>
+                </div>
+                <p style={{ fontSize: "0.86rem", color: "var(--ink-secondary)" }}>{o.buyer_email} • {o.status}</p>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === "reviews" && (
+        <div>
+          <div style={{ marginBottom: 14, display: "flex", gap: 8 }}>
+            <button type="button" className={`btn btn-sm ${!reportedOnly ? "btn-primary" : "btn-secondary"}`} onClick={() => setReportedOnly(false)}>All Reviews</button>
+            <button type="button" className={`btn btn-sm ${reportedOnly ? "btn-danger" : "btn-secondary"}`} onClick={() => setReportedOnly(true)}>Reported Only</button>
+          </div>
+          {reviews.length === 0 ? (
+            <div className="empty-state"><h2>No matching reviews</h2><p>Reported or public buyer ratings appear here.</p></div>
+          ) : (
+            reviews.map((r) => (
+              <div key={r.id} className="review-card-item">
+                <div className="review-card-head">
+                  <strong>{r.book_title} ({r.seller_id}) — {r.buyer_name}</strong>
+                  <span>{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)} {r.is_hidden && <em style={{ color: "#9b1c1c" }}>(Hidden)</em>}</span>
+                </div>
+                <p style={{ color: "var(--ink-secondary)" }}>{r.comment}</p>
+                {r.report_reason && (
+                  <p style={{ color: "#9b1c1c", fontSize: "0.85rem", marginTop: 6 }}>
+                    Reported by {r.reported_by_seller_id}: {r.report_reason}
+                  </p>
+                )}
+                <div className="review-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleToggleReview(r)}>
+                    {r.is_hidden ? "Unhide" : "Hide"}
+                  </button>
+                  <button type="button" className="btn btn-danger btn-sm" onClick={() => setDeleteRev(r)}>
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === "feedback" && (
+        <div>
+          {feedback.length === 0 ? (
+            <div className="empty-state"><h2>No seller feedback yet</h2><p>Private messages from sellers appear only here for AKASH-001.</p></div>
+          ) : (
+            feedback.map((f) => (
+              <div key={f.id} className="panel" style={{ marginBottom: 10 }}>
+                <span className="sample-badge">{f.seller_id}</span>
+                <p style={{ marginTop: 8, color: "var(--ink-secondary)" }}>{f.message}</p>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteRev)}
+        title="Delete review?"
+        message="Permanently delete this buyer rating and comment?"
+        confirmLabel="Delete Review"
+        cancelLabel="Cancel"
+        danger
+        onCancel={() => setDeleteRev(null)}
+        onConfirm={handleDeleteReview}
+      />
+    </div>
+  );
+}

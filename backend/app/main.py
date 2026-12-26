@@ -53,6 +53,7 @@ from app.schemas import (
     ForgotPasswordRequest,
     OwnerSetupRequest,
     ResetPasswordRequest,
+    ReviewModerationRequest,
     ReviewReportRequest,
     ReviewRequest,
     SellerSignupRequest,
@@ -112,6 +113,7 @@ def _serialize_book(book: Book, *, include_owner_fields: bool = False) -> dict:
         "discount_percent": discount,
         "description": book.description,
         "cover": book.cover_url,
+        "cover_image_url": f"/api/uploads/{book.id}/cover" if book.cover_file else None,
         "has_uploaded_cover": bool(book.cover_file),
         "has_uploaded_pdf": bool(book.pdf_file),
         "sample_pages": json.loads(book.sample_pages_json or "[]"),
@@ -255,6 +257,14 @@ def create_app(
         }
 
     # ---------- Owner One-Time Setup ----------
+
+    @app.get("/api/owner/setup-status")
+    def owner_setup_status(db: Session = Depends(get_db)):
+        existing_owner = db.scalar(select(User.id).where(User.seller_id == OWNER_SELLER_ID))
+        return {
+            "configured": existing_owner is not None,
+            "requires_setup_key": bool(cfg.owner_setup_key),
+        }
 
     @app.post("/api/owner/setup", status_code=201)
     def owner_setup(payload: OwnerSetupRequest, response: Response, db: Session = Depends(get_db)):
@@ -631,7 +641,30 @@ def create_app(
         _safe_book_upload_path(fname).write_bytes(data)
         book.cover_file = fname
         db.commit()
-        return {"ok": True, "size": len(data)}
+        return {"ok": True, "size": len(data), "cover_url": f"/api/uploads/{book.id}/cover"}
+
+    @app.get("/api/uploads/{book_id}/cover")
+    def download_cover(
+        book_id: str,
+        user: User | None = Depends(get_optional_user),
+        db: Session = Depends(get_db),
+    ):
+        book = db.get(Book, book_id)
+        if not book or not book.cover_file:
+            raise HTTPException(status_code=404, detail="Cover image not found.")
+        if book.is_hidden or book.is_deleted:
+            allowed = False
+            if user:
+                if user.seller_id in (book.seller_id, OWNER_SELLER_ID):
+                    allowed = True
+                elif db.scalar(select(LibraryEntry.id).where(LibraryEntry.user_id == user.id, LibraryEntry.book_id == book_id)):
+                    allowed = True
+            if not allowed:
+                raise HTTPException(status_code=404, detail="Cover image not found.")
+        path = _safe_book_upload_path(book.cover_file)
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="Cover file missing.")
+        return FileResponse(path)
 
     # ---------- Demo Checkout & My Library ----------
 
@@ -871,6 +904,146 @@ def create_app(
                 for s in seller_users
             ],
         }
+
+    @app.get("/api/seller/reviews")
+    def seller_reviews(seller: User = Depends(require_seller), db: Session = Depends(get_db)):
+        rows = db.execute(
+            select(Review, Book.title, User.name)
+            .join(Book, Book.id == Review.book_id)
+            .join(User, User.id == Review.user_id)
+            .where(Book.seller_id == seller.seller_id)
+            .order_by(Review.updated_at.desc())
+        ).all()
+        return {
+            "reviews": [
+                {
+                    "id": r.id,
+                    "book_id": r.book_id,
+                    "book_title": book_title,
+                    "buyer_name": buyer_name,
+                    "rating": r.rating,
+                    "comment": r.comment,
+                    "is_hidden": r.is_hidden,
+                    "report_reason": r.report_reason,
+                    "updated_at": ensure_utc(r.updated_at).isoformat(),
+                }
+                for r, book_title, buyer_name in rows
+            ]
+        }
+
+    @app.get("/api/owner/reviews")
+    def owner_reviews(
+        reported_only: bool = Query(default=False),
+        owner: User = Depends(require_owner),
+        db: Session = Depends(get_db),
+    ):
+        stmt = (
+            select(Review, Book.title, Book.seller_id, User.name)
+            .join(Book, Book.id == Review.book_id)
+            .join(User, User.id == Review.user_id)
+            .order_by(Review.updated_at.desc())
+        )
+        if reported_only:
+            stmt = stmt.where(Review.report_reason.is_not(None))
+        rows = db.execute(stmt).all()
+        return {
+            "reviews": [
+                {
+                    "id": r.id,
+                    "book_id": r.book_id,
+                    "book_title": book_title,
+                    "seller_id": seller_id,
+                    "buyer_name": buyer_name,
+                    "rating": r.rating,
+                    "comment": r.comment,
+                    "is_hidden": r.is_hidden,
+                    "report_reason": r.report_reason,
+                    "reported_by_seller_id": r.reported_by_seller_id,
+                    "updated_at": ensure_utc(r.updated_at).isoformat(),
+                }
+                for r, book_title, seller_id, buyer_name in rows
+            ]
+        }
+
+    @app.patch("/api/owner/reviews/{review_id}")
+    def owner_moderate_review(
+        review_id: int,
+        payload: ReviewModerationRequest,
+        owner: User = Depends(require_owner),
+        db: Session = Depends(get_db),
+    ):
+        rev = db.get(Review, review_id)
+        if not rev:
+            raise HTTPException(status_code=404, detail="Review not found.")
+        rev.is_hidden = payload.is_hidden
+        db.commit()
+        return {"ok": True, "is_hidden": rev.is_hidden}
+
+    @app.delete("/api/owner/reviews/{review_id}")
+    def owner_delete_review(
+        review_id: int,
+        owner: User = Depends(require_owner),
+        db: Session = Depends(get_db),
+    ):
+        rev = db.get(Review, review_id)
+        if not rev:
+            raise HTTPException(status_code=404, detail="Review not found.")
+        db.delete(rev)
+        db.commit()
+        return {"ok": True}
+
+    @app.get("/api/owner/buyers")
+    def owner_buyers(owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+        rows = db.scalars(select(User).where(User.role == "buyer").order_by(User.created_at.desc())).all()
+        return {
+            "buyers": [
+                {
+                    "id": u.id,
+                    "name": u.name,
+                    "email": u.email,
+                    "books_bought": int(
+                        db.scalar(select(func.count(LibraryEntry.id)).where(LibraryEntry.user_id == u.id)) or 0
+                    ),
+                    "created_at": ensure_utc(u.created_at).isoformat(),
+                }
+                for u in rows
+            ]
+        }
+
+    @app.get("/api/owner/orders")
+    def owner_orders(owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+        orders = db.scalars(select(Order).order_by(Order.created_at.desc())).all()
+        out = []
+        for o in orders:
+            items = db.scalars(select(OrderItem).where(OrderItem.order_id == o.id)).all()
+            out.append(
+                {
+                    "order_code": o.order_code,
+                    "buyer_name": o.buyer_name,
+                    "buyer_email": o.buyer_email,
+                    "status": o.status,
+                    "total_amount": o.total_amount,
+                    "created_at": ensure_utc(o.created_at).isoformat(),
+                    "items": [
+                        {
+                            "title": it.title_snapshot,
+                            "seller_id": it.seller_id,
+                            "price": it.price_snapshot,
+                            "commission_20": it.commission_20,
+                            "seller_share_80": it.seller_share_80,
+                        }
+                        for it in items
+                    ],
+                }
+            )
+        return {"orders": out}
+
+    @app.get("/api/owner/books")
+    def owner_books(owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+        rows = db.scalars(
+            select(Book).where(Book.is_deleted.is_(False)).order_by(Book.created_at.asc(), Book.id.asc())
+        ).all()
+        return {"books": [_serialize_book(b, include_owner_fields=True) for b in rows]}
 
     return app
 

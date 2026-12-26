@@ -12,7 +12,7 @@ export function BookCard({ book }) {
       <Link to={`/book/${encodeURIComponent(book.id)}`} className="book-card-link">
         <div className="book-cover-wrap">
           <img
-            src={normalizeAssetUrl(book.cover)}
+            src={book.cover_image_url || normalizeAssetUrl(book.cover)}
             alt={`Cover illustration for ${book.title}`}
             width="540"
             height="720"
