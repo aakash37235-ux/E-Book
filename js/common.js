@@ -199,6 +199,7 @@ function renderBookCardHtml(book) {
           renderBookCoverImgHtml(book, "book-cover-img") +
           '<span class="discount-tag">' + escapeHtml(book.discountPercent) + '% OFF</span>' +
           (isOwned ? '<span class="owned-tag">In Library</span>' : '') +
+          (book.isEdited ? '<span class="owned-tag">Edited</span>' : '') +
           '<div class="book-cover-overlay">' +
             '<span class="cover-title">' + escapeHtml(book.title) + '</span>' +
             '<span class="cover-author">' + escapeHtml(book.author) + '</span>' +

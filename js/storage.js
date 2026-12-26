@@ -204,11 +204,17 @@ function clearCart() {
 /* ---------- My Library (Sample Purchases) ---------- */
 
 function getLibraryEntries() {
+  // Only count books that still exist in the catalog. A book a seller deleted
+  // must not keep showing up in the library count, badge, or account page
+  // (Issue #27: stale library count after a seller deletes a book).
+  const exists = function (entry) {
+    return getBookById(entry.bookId) !== null;
+  };
   const user = getCurrentUser();
   if (user && Array.isArray(user.library)) {
-    return user.library.slice();
+    return user.library.filter(exists);
   }
-  return readJson(STORAGE_KEYS.guestLibrary, []);
+  return readJson(STORAGE_KEYS.guestLibrary, []).filter(exists);
 }
 
 function isBookInLibrary(bookId) {
@@ -627,6 +633,28 @@ function resetBookOverride(bookId, sellerId) {
   return { ok: true };
 }
 
+// Remove a deleted book from every buyer's library (signed-in and guest) so
+// the library count, badge, and account page match the books actually there
+// (Issue #27). Loops over ALL users: the seller deleting is not the buyer.
+function removeBookFromAllLibraries(bookId) {
+  const users = getUsers();
+  let changed = false;
+  users.forEach(function (u) {
+    if (Array.isArray(u.library)) {
+      const kept = u.library.filter(function (e) { return e.bookId !== bookId; });
+      if (kept.length !== u.library.length) {
+        u.library = kept;
+        changed = true;
+      }
+    }
+  });
+  if (changed && !saveUsers(users)) return false;
+  const guest = readJson(STORAGE_KEYS.guestLibrary, []);
+  const keptGuest = guest.filter(function (e) { return e.bookId !== bookId; });
+  if (keptGuest.length !== guest.length && !writeJson(STORAGE_KEYS.guestLibrary, keptGuest)) return false;
+  return true;
+}
+
 function deleteCustomBook(bookId, sellerId) {
   const targetBook = getBookById(bookId);
   if (!targetBook || !targetBook.isCustom || !canSellerManageBook(sellerId, targetBook)) {
@@ -634,7 +662,8 @@ function deleteCustomBook(bookId, sellerId) {
   }
   const remaining = getCustomBooks().filter(function (b) { return b.id !== bookId; });
   const hidden = getHiddenBookIds().filter(function (id) { return id !== bookId; });
-  if (!writeJson(STORAGE_KEYS.customBooks, remaining) || !writeJson(STORAGE_KEYS.hiddenBookIds, hidden)) {
+  if (!writeJson(STORAGE_KEYS.customBooks, remaining) || !writeJson(STORAGE_KEYS.hiddenBookIds, hidden)
+      || !removeBookFromAllLibraries(bookId) || !removeFromCart(bookId)) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
   return { ok: true };
@@ -650,6 +679,9 @@ function resetSellerCatalogChanges(sellerId) {
       remainingOverrides[bookId] = overrides[bookId];
     }
   });
+  const removedCustomIds = getCustomBooks()
+    .filter(function (b) { return canSellerManageBook(target, b); })
+    .map(function (b) { return b.id; });
   const remainingCustom = getCustomBooks().filter(function (b) {
     return !canSellerManageBook(target, b);
   });
@@ -662,6 +694,14 @@ function resetSellerCatalogChanges(sellerId) {
     !writeJson(STORAGE_KEYS.customBooks, remainingCustom) ||
     !writeJson(STORAGE_KEYS.hiddenBookIds, remainingHidden)
   ) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  // "Reset your catalog changes" also drops the seller's custom books, so
+  // purge them from every buyer's library too (Issue #27).
+  const purged = removedCustomIds.every(function (id) {
+    return removeBookFromAllLibraries(id) && removeFromCart(id);
+  });
+  if (!purged) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
   return { ok: true };
@@ -1008,10 +1048,23 @@ function requestEmailPasswordReset(email) {
     }
   }
 
+  // Buyers (reader accounts) can reset by email too (Issue #27). They live in
+  // a separate store from sellers, so check them before giving up.
+  if (!targetType) {
+    const buyer = getUsers().find(function (u) {
+      return String(u.email || "").toLowerCase() === cleanEmail;
+    });
+    if (buyer) {
+      targetType = "buyer";
+      sellerId = null;
+      targetLabel = buyer.name + " (Reader)";
+    }
+  }
+
   if (!targetType) {
     return {
       ok: false,
-      message: "No seller or admin account with that email was found in this browser. (If you are AKASH-001, sign in and add your recovery email first.)"
+      message: "No seller, admin, or reader account with that email was found in this browser. (If you are AKASH-001, sign in and add your recovery email first.)"
     };
   }
 
@@ -1118,7 +1171,19 @@ function completeEmailPasswordReset(email, otp, newPassword, confirmPassword, op
   }
 
   // OTP verified! Update password/passcode in browser storage.
-  if (record.targetType === "owner") {
+  if (record.targetType === "buyer") {
+    const users = getUsers();
+    const uIdx = users.findIndex(function (u) {
+      return String(u.email || "").toLowerCase() === cleanEmail;
+    });
+    if (uIdx === -1) {
+      return { ok: false, message: "Buyer account not found in this browser. Nothing was changed." };
+    }
+    users[uIdx].password = nextPass;
+    if (!saveUsers(users)) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
+  } else if (record.targetType === "owner") {
     if (!writeJson(STORAGE_KEYS.adminPin, nextPass)) {
       return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
     }
@@ -1142,7 +1207,7 @@ function completeEmailPasswordReset(email, otp, newPassword, confirmPassword, op
     ok: true,
     sellerId: record.sellerId,
     email: cleanEmail,
-    message: "Password reset for " + record.sellerId + ". You can now sign in with your email or Seller ID and new password."
+    message: "Password reset for " + (record.sellerId || record.email) + ". You can now sign in with your email or Seller ID and new password."
   };
 }
 
