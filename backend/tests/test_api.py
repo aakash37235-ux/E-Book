@@ -331,6 +331,11 @@ def test_seller_isolation_hidden_book_atomic_delete_and_checkout(test_env):
     assert dl.status_code == 200 and dl.content == pdf_bytes
     rev = buyer.post(f"/api/reviews/{book_id}", json={"rating": 5, "comment": "Warm and vivid story!"})
     assert rev.status_code == 200
+    revs = buyer.get(f"/api/reviews/{book_id}")
+    assert revs.status_code == 200
+    assert revs.json()["count"] == 1
+    assert revs.json()["average"] == 5.0
+    assert revs.json()["reviews"][0]["comment"] == "Warm and vivid story!"
 
     # Seller A deletes the book -> disappears from store, CANNOT be bought by new buyer,
     # BUT existing buyer KEEPS it in My Library and can STILL download its PDF (Issue #30 & #41)!

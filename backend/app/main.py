@@ -722,6 +722,30 @@ def create_app(
 
     # ---------- Buyer Reviews & Seller Reports ----------
 
+    @app.get("/api/reviews/{book_id}")
+    def list_reviews(book_id: str, user: User | None = Depends(get_optional_user), db: Session = Depends(get_db)):
+        rows = db.execute(
+            select(Review, User.name)
+            .join(User, User.id == Review.user_id)
+            .where(Review.book_id == book_id, Review.is_hidden.is_(False))
+            .order_by(Review.updated_at.desc())
+        ).all()
+        items = [
+            {
+                "id": rev.id,
+                "user_id": rev.user_id,
+                "buyer_name": name,
+                "rating": rev.rating,
+                "comment": rev.comment,
+                "updated_at": ensure_utc(rev.updated_at).isoformat(),
+                "is_mine": bool(user and user.id == rev.user_id),
+            }
+            for rev, name in rows
+        ]
+        count = len(items)
+        avg = round(sum(i["rating"] for i in items) / count, 1) if count > 0 else 0.0
+        return {"count": count, "average": avg, "reviews": items}
+
     @app.post("/api/reviews/{book_id}")
     def upsert_review(
         book_id: str,
