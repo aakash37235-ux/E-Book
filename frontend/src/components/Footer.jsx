@@ -58,7 +58,7 @@ export function Footer() {
       </div>
       <div className="footer-bottom">
         <div className="container footer-bottom-inner">
-          <span>Medhira E-Book Store — React + Python Phase 2</span>
+          <span>Medhira E-Book Store — React + Python</span>
           <div className="footer-bottom-right">
             {canInstall && (
               <button type="button" className="pwa-install-btn" onClick={triggerInstall}>

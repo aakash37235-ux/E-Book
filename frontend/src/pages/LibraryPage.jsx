@@ -69,7 +69,7 @@ export function LibraryPage() {
               <article key={book.id} className="library-card">
                 <div className="book-cover-wrap">
                   <img
-                    src={normalizeAssetUrl(book.cover)}
+                    src={book.cover_image_url || normalizeAssetUrl(book.cover)}
                     alt={book.title}
                     width="540"
                     height="720"

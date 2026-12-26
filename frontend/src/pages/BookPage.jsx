@@ -101,7 +101,7 @@ export function BookPage() {
         <div className="detail-cover-col">
           <div className="detail-cover-card">
             <img
-              src={normalizeAssetUrl(book.cover)}
+              src={book.cover_image_url || normalizeAssetUrl(book.cover)}
               alt={`Cover illustration for ${book.title}`}
               width="540"
               height="720"
