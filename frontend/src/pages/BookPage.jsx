@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api";
 import { formatRupees, normalizeAssetUrl } from "../config";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo, SITE_ORIGIN } from "../utils/seo";
 
 export function BookPage() {
   const { id } = useParams();
@@ -41,11 +42,44 @@ export function BookPage() {
     apiRequest(`/api/books/${encodeURIComponent(id)}`)
       .then((data) => {
         setBook(data.book);
-        document.title = `${data.book.title} — Medhira E-Book Store`;
+        const b = data.book;
+        const imgUrl = b.cover_image_url ? `${SITE_ORIGIN}${b.cover_image_url}` : `${SITE_ORIGIN}/${String(b.cover || "assets/hero-banner.jpg").replace(/^\/+/, "")}`;
+        applyPageSeo({
+          title: `${b.title} — Medhira E-Book Store`,
+          description: `${b.title} by ${b.author} — ${(b.description || "").slice(0, 140)}`,
+          path: `/book/${encodeURIComponent(b.id)}`,
+          noindex: false,
+          ogType: "book",
+          image: imgUrl,
+          jsonLd: {
+            "@context": "https://schema.org",
+            "@graph": [
+              {
+                "@type": "Book",
+                name: b.title,
+                author: { "@type": "Person", name: b.author },
+                description: b.description,
+                bookFormat: "https://schema.org/EBook",
+                numberOfPages: b.pages,
+                url: `${SITE_ORIGIN}/book/${encodeURIComponent(b.id)}`,
+                image: imgUrl,
+                offers: { "@type": "Offer", priceCurrency: "INR", price: String(b.price), availability: "https://schema.org/InStock", seller: { "@type": "Organization", name: b.seller.name } }
+              },
+              {
+                "@type": "BreadcrumbList",
+                itemListElement: [
+                  { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_ORIGIN}/` },
+                  { "@type": "ListItem", position: 2, name: b.category, item: `${SITE_ORIGIN}/#categories` },
+                  { "@type": "ListItem", position: 3, name: b.title, item: `${SITE_ORIGIN}/book/${encodeURIComponent(b.id)}` }
+                ]
+              }
+            ]
+          }
+        });
       })
       .catch(() => {
         setNotFound(true);
-        document.title = "Book Not Found — Medhira E-Book Store";
+        applyPageSeo({ title: "Book Not Found — Medhira E-Book Store", path: `/book/${encodeURIComponent(id)}`, noindex: true });
       })
       .finally(() => setLoading(false));
     loadReviews();

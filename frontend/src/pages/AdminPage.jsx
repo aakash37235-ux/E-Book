@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
 import { CATEGORIES, formatRupees, normalizeAssetUrl } from "../config";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo } from "../utils/seo";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
 const EMPTY_BOOK = {
@@ -83,7 +84,7 @@ export function AdminPage() {
   }, [isSeller]);
 
   useEffect(() => {
-    document.title = "Seller Dashboard — Medhira E-Book Store";
+    applyPageSeo({ title: "Seller Dashboard — Medhira E-Book Store", description: "Manage your books, orders, and reviews on Medhira.", path: "/admin", noindex: true });
     loadDashboard();
   }, [loadDashboard]);
 

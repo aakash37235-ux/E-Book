@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
 import { normalizeAssetUrl } from "../config";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo } from "../utils/seo";
 
 export function LibraryPage() {
   const { user, authLoaded } = useStore();
@@ -12,7 +13,7 @@ export function LibraryPage() {
   const [pageIdx, setPageIdx] = useState(0);
 
   useEffect(() => {
-    document.title = "My Library — Medhira E-Book Store";
+    applyPageSeo({ title: "My Library — Medhira E-Book Store", description: "Read your purchased ebooks in Medhira My Library.", path: "/library", noindex: true });
     if (!authLoaded) return;
     if (!user) {
       setEntries([]);

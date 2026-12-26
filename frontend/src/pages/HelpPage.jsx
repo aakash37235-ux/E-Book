@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { applyPageSeo } from "../utils/seo";
 
 const FAQS = [
   {
@@ -21,7 +22,7 @@ const FAQS = [
 
 export function HelpPage() {
   useEffect(() => {
-    document.title = "Help & Contact — Medhira E-Book Store";
+    applyPageSeo({ title: "Help & Contact — Medhira E-Book Store", description: "Plain-English answers about reading, accounts, email OTP resets, commissions, and safety on Medhira E-Book Store.", path: "/help", noindex: false });
   }, []);
 
   return (

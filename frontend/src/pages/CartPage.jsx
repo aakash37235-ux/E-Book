@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
 import { formatRupees, normalizeAssetUrl } from "../config";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo } from "../utils/seo";
 
 export function CartPage() {
   const { cartIds, removeFromCart } = useStore();
@@ -10,7 +11,7 @@ export function CartPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    document.title = "Shopping Cart — Medhira E-Book Store";
+    applyPageSeo({ title: "Shopping Cart — Medhira E-Book Store", description: "Review your selected ebooks before demo checkout.", path: "/cart", noindex: true });
     apiRequest("/api/books")
       .then((d) => setAllBooks(d.books || []))
       .finally(() => setLoading(false));
