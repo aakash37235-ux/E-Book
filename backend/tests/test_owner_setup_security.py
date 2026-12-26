@@ -36,6 +36,7 @@ def _make_app(tmp_path: Path, *, app_env: str, setup_key: str):
         smtp_user="",
         smtp_password="",
         smtp_from="",
+        resend_api_key="",
         razorpay_key_id="",
         app_env=app_env,
     )

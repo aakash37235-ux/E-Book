@@ -27,12 +27,12 @@
 
 ## Safe Cutover Order (Only When Akash Says Go!)
 1. Create a free **Neon** or **Supabase** Postgres database and copy its `DATABASE_URL`.
-2. Create the free **Render** Web Service using `backend/render.yaml` and set **all secrets in Render's dashboard only** (never in GitHub or chat):
+2. Create the free **Render** Web Service using `backend/render.yaml` (`APP_ENV=production` is already set so owner setup stays locked until `OWNER_SETUP_KEY` is provided!) and fill in **all secrets in Render's dashboard only** (never in GitHub or chat):
    - `DATABASE_URL` (your Postgres URL)
    - `CORS_ORIGINS` (`https://e-book-one-sigma.vercel.app`)
-   - `COOKIE_SECURE=true`
-   - `OWNER_SETUP_KEY` (strong private key — see **Issue #52**)
-   - SMTP / Resend email keys (see **Issue #51**)
+   - `COOKIE_SECURE=true` *(already set in `render.yaml`)*
+   - `OWNER_SETUP_KEY` (strong private 16+ char key — see **Issue #52**)
+   - `RESEND_API_KEY` + `SMTP_FROM` *(recommended free email)* **or** `SMTP_*` keys (all listed in `render.yaml` — see **Issue #51**)
 3. Open `https://YOUR-RENDER-SERVICE.onrender.com/api/health` and confirm `{ "status": "ok" }`.
 4. Run **Owner Setup** yourself FIRST at `/owner` with your email, passcode, and `OWNER_SETUP_KEY` (Issue #52).
 5. Create a **test preview** in Vercel pointing Root Directory to `frontend` (keep the current live plain-HTML deployment safe until you test everything!).
