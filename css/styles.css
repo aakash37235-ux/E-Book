@@ -1065,6 +1065,15 @@ p {
   margin-bottom: 18px;
 }
 
+.reader-picture {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
 .reader-body p {
   font-family: var(--font-serif);
   font-size: 1.05rem;
