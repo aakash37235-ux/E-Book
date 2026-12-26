@@ -149,9 +149,15 @@ function renderSiteFooter() {
     '<div class="footer-bottom">' +
       '<div class="container footer-bottom-inner">' +
         '<span>Medhira E-Book Store — Stage 1 Preview</span>' +
-        '<span>Browser-only demo • Zero real payments</span>' +
+        '<div class="footer-bottom-right">' +
+          '<button type="button" class="pwa-install-btn" id="pwa-install-btn" hidden>Install App</button>' +
+          '<span>Browser-only demo • Zero real payments</span>' +
+        '</div>' +
       '</div>' +
     '</div>';
+  if (typeof syncPwaInstallButton === "function") {
+    syncPwaInstallButton();
+  }
 }
 
 function updateHeaderCounts() {
@@ -164,11 +170,12 @@ function updateHeaderCounts() {
 function renderBookCoverImgHtml(book, className) {
   const cls = className ? ' class="' + escapeHtml(className) + '"' : "";
   const alt = ' alt="Cover illustration for ' + escapeHtml(book.title) + '"';
+  const attrs = ' width="540" height="720" loading="lazy" decoding="async"';
   if (book.hasUploadedCover) {
     const placeholder = typeof COVER_PLACEHOLDER_URI !== "undefined" ? COVER_PLACEHOLDER_URI : book.cover;
-    return '<img src="' + placeholder + '" data-cover-book-id="' + escapeHtml(book.id) + '"' + alt + cls + '>';
+    return '<img src="' + placeholder + '" data-cover-book-id="' + escapeHtml(book.id) + '"' + alt + attrs + cls + '>';
   }
-  return '<img src="' + escapeHtml(book.cover) + '"' + alt + cls + '>';
+  return '<img src="' + escapeHtml(book.cover) + '"' + alt + attrs + cls + '>';
 }
 
 function renderStarsText(rating) {
@@ -339,3 +346,59 @@ const ENABLE_CHRISTMAS_EFFECTS = true;
   gsapScript.onerror = loadChristmasScript; // Safe CSS fallback if GSAP fails
   document.body.appendChild(gsapScript);
 })();
+
+/* ---------- Progressive Web App (Install Button & Offline Cache) ---------- */
+let deferredInstallPrompt = null;
+
+function syncPwaInstallButton() {
+  const btn = document.getElementById("pwa-install-btn");
+  if (!btn) return;
+  const isStandalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  if (isStandalone || !deferredInstallPrompt) {
+    btn.hidden = true;
+    return;
+  }
+  btn.hidden = false;
+  if (!btn.dataset.pwaBound) {
+    btn.dataset.pwaBound = "1";
+    btn.addEventListener("click", function () {
+      if (!deferredInstallPrompt) return;
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      btn.hidden = true;
+      promptEvent.prompt();
+      promptEvent.userChoice.then(function (choice) {
+        if (choice && choice.outcome === "accepted") {
+          showToast("Medhira is installing on your device.");
+        }
+      }).catch(function () {});
+    });
+  }
+}
+
+window.addEventListener("beforeinstallprompt", function (event) {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  syncPwaInstallButton();
+});
+
+window.addEventListener("appinstalled", function () {
+  deferredInstallPrompt = null;
+  syncPwaInstallButton();
+  showToast("Medhira app installed.");
+});
+
+(function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const isSecureContext =
+    window.location.protocol === "https:" ||
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
+  if (!isSecureContext) return;
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () {
+      // Service worker is optional; ignore registration failures silently
+    });
+  });
+})();
+
