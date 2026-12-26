@@ -24,7 +24,9 @@ const STORAGE_KEYS = {
   sellers: "medhira_preview_sellers_v1",
   activeSellerId: "medhira_preview_active_seller_v1",
   adminEmail: "medhira_preview_admin_email_v1",
-  passwordResets: "medhira_preview_password_resets_v1"
+  passwordResets: "medhira_preview_password_resets_v1",
+  bookReviews: "medhira_preview_book_reviews_v1",
+  sellerFeedback: "medhira_preview_seller_feedback_v1"
 };
 
 const STORAGE_BLOCKED_MESSAGE =
@@ -1336,6 +1338,355 @@ function getOwnerAnalytics(requestingSellerId) {
     buyers: buyersList
   };
 }
+
+/* ---------- Buyer Book Ratings & Comments (Issue #23 — Browser Preview) ---------- */
+
+function getBookReviewsRaw() {
+  const list = readJson(STORAGE_KEYS.bookReviews, []);
+  return Array.isArray(list) ? list : [];
+}
+
+function saveBookReviewsRaw(list) {
+  return writeJson(STORAGE_KEYS.bookReviews, list);
+}
+
+function getBuyerIdentityForBook(bookId) {
+  const cleanBookId = String(bookId || "").trim();
+  if (!cleanBookId || !isBookInLibrary(cleanBookId)) {
+    return { canReview: false };
+  }
+  const user = getCurrentUser();
+  if (user && user.email) {
+    return {
+      canReview: true,
+      buyerKey: "EMAIL:" + String(user.email).trim().toLowerCase(),
+      buyerName: String(user.name || "Reader").trim() || "Reader",
+      buyerEmail: String(user.email).trim().toLowerCase()
+    };
+  }
+  const entry = getLibraryEntries().find(function (e) {
+    return e.bookId === cleanBookId;
+  });
+  const guestEmail = entry && entry.buyerEmail ? String(entry.buyerEmail).trim().toLowerCase() : "guest";
+  const guestName = entry && entry.buyerName ? String(entry.buyerName).trim() : "Reader";
+  return {
+    canReview: true,
+    buyerKey: "EMAIL:" + guestEmail,
+    buyerName: guestName || "Reader",
+    buyerEmail: guestEmail === "guest" ? "" : guestEmail
+  };
+}
+
+function getVisibleReviewsForBook(bookId) {
+  const cleanBookId = String(bookId || "").trim();
+  return getBookReviewsRaw()
+    .filter(function (r) { return r.bookId === cleanBookId && !r.hidden; })
+    .sort(function (a, b) {
+      return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
+    });
+}
+
+function getBookRatingSummary(bookId) {
+  const visible = getVisibleReviewsForBook(bookId);
+  if (visible.length === 0) {
+    return { count: 0, average: 0 };
+  }
+  const sum = visible.reduce(function (acc, r) { return acc + (Number(r.rating) || 0); }, 0);
+  return {
+    count: visible.length,
+    average: Math.round((sum / visible.length) * 10) / 10
+  };
+}
+
+function getBuyerReviewForBook(bookId, buyerKey) {
+  if (!bookId || !buyerKey) return null;
+  return getBookReviewsRaw().find(function (r) {
+    return r.bookId === bookId && r.buyerKey === buyerKey;
+  }) || null;
+}
+
+function saveBuyerBookReview(bookId, rating, comment) {
+  const cleanBookId = String(bookId || "").trim();
+  const ident = getBuyerIdentityForBook(cleanBookId);
+  if (!ident.canReview) {
+    return { ok: false, message: "Only buyers who bought this book can leave a rating or comment." };
+  }
+  const numRating = Number(rating);
+  if (!Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
+    return { ok: false, message: "Please pick a star rating from 1 to 5 stars." };
+  }
+  const cleanComment = String(comment || "").trim();
+  if (!cleanComment) {
+    return { ok: false, message: "Please write a short comment about this book." };
+  }
+  if (cleanComment.length > 1000) {
+    return { ok: false, message: "Please keep your comment under 1,000 characters." };
+  }
+
+  const now = new Date().toISOString();
+  const reviews = getBookReviewsRaw();
+  const idx = reviews.findIndex(function (r) {
+    return r.bookId === cleanBookId && r.buyerKey === ident.buyerKey;
+  });
+
+  if (idx !== -1) {
+    reviews[idx].rating = numRating;
+    reviews[idx].comment = cleanComment;
+    reviews[idx].buyerName = ident.buyerName;
+    reviews[idx].buyerEmail = ident.buyerEmail;
+    reviews[idx].updatedAt = now;
+    if (!saveBookReviewsRaw(reviews)) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
+    return { ok: true, updated: true, review: reviews[idx] };
+  }
+
+  const newReview = {
+    id: "REV-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000)),
+    bookId: cleanBookId,
+    buyerKey: ident.buyerKey,
+    buyerName: ident.buyerName,
+    buyerEmail: ident.buyerEmail,
+    rating: numRating,
+    comment: cleanComment,
+    createdAt: now,
+    updatedAt: null,
+    hidden: false,
+    reported: false,
+    reportReason: "",
+    reportedAt: null
+  };
+  reviews.unshift(newReview);
+  if (!saveBookReviewsRaw(reviews)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true, updated: false, review: newReview };
+}
+
+function getReviewsForSeller(sellerId) {
+  const cleanSellerId = String(sellerId || "").trim().toUpperCase();
+  if (!cleanSellerId) return [];
+  const sellerBooks = getBooksForSeller(cleanSellerId, { includeHidden: true });
+  const bookMap = {};
+  sellerBooks.forEach(function (b) { bookMap[b.id] = b; });
+
+  return getBookReviewsRaw()
+    .filter(function (r) { return Boolean(bookMap[r.bookId]); })
+    .map(function (r) {
+      return Object.assign({}, r, {
+        bookTitle: bookMap[r.bookId].title,
+        sellerId: cleanSellerId,
+        sellerName: bookMap[r.bookId].seller.name
+      });
+    })
+    .sort(function (a, b) {
+      return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
+    });
+}
+
+function getSellerRatingSummary(sellerId) {
+  const sellerBooks = getBooksForSeller(sellerId, { includeHidden: true });
+  const reviews = getReviewsForSeller(sellerId).filter(function (r) { return !r.hidden; });
+  const totalCount = reviews.length;
+  const avg = totalCount === 0
+    ? 0
+    : Math.round((reviews.reduce(function (s, r) { return s + (Number(r.rating) || 0); }, 0) / totalCount) * 10) / 10;
+  const perBook = sellerBooks.map(function (b) {
+    const sum = getBookRatingSummary(b.id);
+    return { bookId: b.id, title: b.title, count: sum.count, average: sum.average };
+  });
+  return { count: totalCount, average: avg, perBook: perBook };
+}
+
+function reportBookReview(reviewId, sellerId, reason) {
+  const cleanSellerId = String(sellerId || "").trim().toUpperCase();
+  if (!cleanSellerId) {
+    return { ok: false, message: "Please sign in as a seller to report a comment." };
+  }
+  const reviews = getBookReviewsRaw();
+  const idx = reviews.findIndex(function (r) { return r.id === reviewId; });
+  if (idx === -1) {
+    return { ok: false, message: "Review not found." };
+  }
+  const book = getBookById(reviews[idx].bookId);
+  const ownerId = book && book.seller && book.seller.sellerId ? String(book.seller.sellerId).toUpperCase() : "";
+  if (ownerId !== cleanSellerId) {
+    return { ok: false, message: "You can only report comments on your own books." };
+  }
+  reviews[idx].reported = true;
+  reviews[idx].reportReason = String(reason || "").trim().slice(0, 300) || "Flagged by seller for review";
+  reviews[idx].reportedAt = new Date().toISOString();
+  if (!saveBookReviewsRaw(reviews)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true, review: reviews[idx] };
+}
+
+function getAllReviewsForOwner(requestingSellerId) {
+  if (String(requestingSellerId || "").trim().toUpperCase() !== ADMIN_SELLER_ID) {
+    return { ok: false, message: "Only Seller ID AKASH-001 can moderate all buyer reviews." };
+  }
+  const allBooks = getCatalogBooks({ includeHidden: true });
+  const bookMap = {};
+  allBooks.forEach(function (b) { bookMap[b.id] = b; });
+
+  const reviews = getBookReviewsRaw().map(function (r) {
+    const book = bookMap[r.bookId];
+    return Object.assign({}, r, {
+      bookTitle: book ? book.title : r.bookId,
+      sellerName: book && book.seller ? book.seller.name : "Unknown Seller",
+      sellerId: book && book.seller && book.seller.sellerId ? String(book.seller.sellerId).toUpperCase() : ""
+    });
+  }).sort(function (a, b) {
+    if (Boolean(a.reported) !== Boolean(b.reported)) return a.reported ? -1 : 1;
+    return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
+  });
+
+  // Per-seller average ratings (from visible reviews)
+  const sellerStatsMap = {};
+  allBooks.forEach(function (b) {
+    const sKey = b.seller && b.seller.sellerId
+      ? "ID:" + String(b.seller.sellerId).toUpperCase()
+      : "NAME:" + String((b.seller && b.seller.name) || "Unknown Seller").toLowerCase();
+    if (!sellerStatsMap[sKey]) {
+      sellerStatsMap[sKey] = {
+        name: (b.seller && b.seller.name) || "Unknown Seller",
+        sellerId: b.seller && b.seller.sellerId ? String(b.seller.sellerId).toUpperCase() : null,
+        count: 0,
+        sum: 0
+      };
+    }
+  });
+
+  reviews.forEach(function (r) {
+    if (r.hidden) return;
+    const book = bookMap[r.bookId];
+    const sKey = book && book.seller && book.seller.sellerId
+      ? "ID:" + String(book.seller.sellerId).toUpperCase()
+      : "NAME:" + String((book && book.seller && book.seller.name) || "Unknown Seller").toLowerCase();
+    if (sellerStatsMap[sKey]) {
+      sellerStatsMap[sKey].count += 1;
+      sellerStatsMap[sKey].sum += Number(r.rating) || 0;
+    }
+  });
+
+  const sellerSummaries = Object.keys(sellerStatsMap).map(function (k) {
+    const s = sellerStatsMap[k];
+    return {
+      name: s.name,
+      sellerId: s.sellerId,
+      count: s.count,
+      average: s.count > 0 ? Math.round((s.sum / s.count) * 10) / 10 : 0
+    };
+  }).filter(function (s) { return s.count > 0; })
+    .sort(function (a, b) { return b.count - a.count || b.average - a.average; });
+
+  return { ok: true, reviews: reviews, sellerSummaries: sellerSummaries };
+}
+
+function setBookReviewHidden(reviewId, hidden, requestingSellerId) {
+  if (String(requestingSellerId || "").trim().toUpperCase() !== ADMIN_SELLER_ID) {
+    return { ok: false, message: "Only store owner AKASH-001 can hide or show comments." };
+  }
+  const reviews = getBookReviewsRaw();
+  const idx = reviews.findIndex(function (r) { return r.id === reviewId; });
+  if (idx === -1) return { ok: false, message: "Comment not found." };
+  reviews[idx].hidden = Boolean(hidden);
+  if (!saveBookReviewsRaw(reviews)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true, review: reviews[idx] };
+}
+
+function deleteBookReview(reviewId, requestingSellerId) {
+  if (String(requestingSellerId || "").trim().toUpperCase() !== ADMIN_SELLER_ID) {
+    return { ok: false, message: "Only store owner AKASH-001 can delete comments." };
+  }
+  const reviews = getBookReviewsRaw();
+  const next = reviews.filter(function (r) { return r.id !== reviewId; });
+  if (next.length === reviews.length) return { ok: false, message: "Comment not found." };
+  if (!saveBookReviewsRaw(next)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true };
+}
+
+/* ---------- Private Seller Feedback to Admin (AKASH-001 ONLY) ---------- */
+
+function getSellerFeedbackRaw() {
+  const list = readJson(STORAGE_KEYS.sellerFeedback, []);
+  return Array.isArray(list) ? list : [];
+}
+
+function submitSellerFeedback(sellerId, sellerName, topic, message) {
+  const cleanSellerId = String(sellerId || "").trim().toUpperCase();
+  const cleanName = String(sellerName || "").trim() || cleanSellerId;
+  const cleanTopic = String(topic || "Website").trim();
+  const cleanMessage = String(message || "").trim();
+  if (!cleanSellerId) {
+    return { ok: false, message: "Please sign in as a seller to send feedback." };
+  }
+  if (!cleanMessage) {
+    return { ok: false, message: "Please write your feedback message before sending." };
+  }
+  if (cleanMessage.length > 1500) {
+    return { ok: false, message: "Please keep your feedback under 1,500 characters." };
+  }
+  const list = getSellerFeedbackRaw();
+  const item = {
+    id: "SFB-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000)),
+    sellerId: cleanSellerId,
+    sellerName: cleanName,
+    topic: cleanTopic,
+    message: cleanMessage,
+    createdAt: new Date().toISOString(),
+    reviewed: false
+  };
+  list.unshift(item);
+  if (!writeJson(STORAGE_KEYS.sellerFeedback, list)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true, item: item };
+}
+
+function getAllSellerFeedbackForOwner(requestingSellerId) {
+  if (String(requestingSellerId || "").trim().toUpperCase() !== ADMIN_SELLER_ID) {
+    return { ok: false, message: "Only website admin AKASH-001 can read seller feedback." };
+  }
+  const list = getSellerFeedbackRaw().slice().sort(function (a, b) {
+    if (Boolean(a.reviewed) !== Boolean(b.reviewed)) return a.reviewed ? 1 : -1;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+  return { ok: true, feedback: list };
+}
+
+function markSellerFeedbackReviewed(feedbackId, reviewed, requestingSellerId) {
+  if (String(requestingSellerId || "").trim().toUpperCase() !== ADMIN_SELLER_ID) {
+    return { ok: false, message: "Only website admin AKASH-001 can update seller feedback." };
+  }
+  const list = getSellerFeedbackRaw();
+  const idx = list.findIndex(function (f) { return f.id === feedbackId; });
+  if (idx === -1) return { ok: false, message: "Feedback message not found." };
+  list[idx].reviewed = Boolean(reviewed);
+  if (!writeJson(STORAGE_KEYS.sellerFeedback, list)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true, item: list[idx] };
+}
+
+function deleteSellerFeedback(feedbackId, requestingSellerId) {
+  if (String(requestingSellerId || "").trim().toUpperCase() !== ADMIN_SELLER_ID) {
+    return { ok: false, message: "Only website admin AKASH-001 can delete seller feedback." };
+  }
+  const list = getSellerFeedbackRaw();
+  const next = list.filter(function (f) { return f.id !== feedbackId; });
+  if (next.length === list.length) return { ok: false, message: "Feedback message not found." };
+  if (!writeJson(STORAGE_KEYS.sellerFeedback, next)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true };
+}
+
 
 
 

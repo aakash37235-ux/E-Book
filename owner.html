@@ -216,7 +216,7 @@
             '<div class="admin-list">' + sellersHtml + '</div>' +
           '</section>' +
 
-          '<section>' +
+          '<section style="margin-bottom: 32px;">' +
             '<div class="section-header" style="margin-bottom: 12px;">' +
               '<div>' +
                 '<h2 class="section-title" style="font-size: 1.32rem;">All Buyers (' + t.buyersCount + ')</h2>' +
@@ -224,7 +224,189 @@
               '</div>' +
             '</div>' +
             '<div class="admin-list">' + buyersHtml + '</div>' +
-          '</section>';
+          '</section>' +
+
+          '<section id="owner-reviews-section" style="margin-bottom: 32px;"></section>' +
+          '<section id="owner-feedback-section"></section>';
+
+        /* ---------- Owner Buyer Reviews Moderation (AKASH-001 ONLY) ---------- */
+        let reviewFilter = "all";
+        function renderOwnerReviews() {
+          const revSection = document.getElementById("owner-reviews-section");
+          if (!revSection) return;
+          const revRes = getAllReviewsForOwner(seller.sellerId);
+          if (!revRes.ok) return;
+          const allReviews = revRes.reviews;
+          const reportedCount = allReviews.filter(function (r) { return r.reported; }).length;
+          const shown = reviewFilter === "reported"
+            ? allReviews.filter(function (r) { return r.reported; })
+            : allReviews;
+
+          const sellerAvgHtml = revRes.sellerSummaries.length === 0
+            ? '<p class="review-meta" style="margin: 0;">No buyer ratings yet.</p>'
+            : revRes.sellerSummaries.map(function (s) {
+                return (
+                  '<div class="book-rating-row">' +
+                    '<div><strong>' + escapeHtml(s.name) + '</strong>' + (s.sellerId ? ' · <span class="review-meta">' + escapeHtml(s.sellerId) + '</span>' : '') + '</div>' +
+                    '<div><span class="stars-inline">' + renderStarsText(s.average) + '</span> <strong>' + s.average.toFixed(1) + ' / 5</strong> <span class="review-meta">(' + s.count + (s.count === 1 ? " rating" : " ratings") + ')</span></div>' +
+                  '</div>'
+                );
+              }).join("");
+
+          const revCardsHtml = shown.length === 0
+            ? '<div class="empty-state"><p>' + (reviewFilter === "reported" ? "No reported comments right now." : "No buyer ratings or comments submitted in this browser yet.") + '</p></div>'
+            : shown.map(function (r) {
+                const dateStr = new Date(r.updatedAt || r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+                const badges = [];
+                if (r.reported) badges.push('<span class="review-badge is-reported">Reported</span>');
+                if (r.hidden) badges.push('<span class="review-badge is-hidden">Hidden</span>');
+                return (
+                  '<div class="review-card' + (r.reported ? " is-reported" : "") + (r.hidden ? " is-hidden-review" : "") + '" data-owner-review-id="' + escapeHtml(r.id) + '">' +
+                    '<div class="review-card-top">' +
+                      '<div>' +
+                        badges.join("") +
+                        '<strong>' + escapeHtml(r.bookTitle) + '</strong> · Seller: ' + escapeHtml(r.sellerName) + (r.sellerId ? ' (' + escapeHtml(r.sellerId) + ')' : '') +
+                        '<div class="review-meta">' +
+                          '<span class="stars-inline">' + renderStarsText(r.rating) + '</span> <strong>' + r.rating + '/5</strong> · ' +
+                          'By ' + escapeHtml(r.buyerName) + (r.buyerEmail ? ' (' + escapeHtml(r.buyerEmail) + ')' : '') + ' · ' + escapeHtml(dateStr) +
+                        '</div>' +
+                      '</div>' +
+                    '</div>' +
+                    '<p class="review-comment">' + escapeHtml(r.comment) + '</p>' +
+                    (r.reported ? '<p class="review-meta" style="margin-top: 8px; color: #9b1c1c;">Seller report reason: ' + escapeHtml(r.reportReason) + '</p>' : '') +
+                    '<div class="review-actions">' +
+                      '<button type="button" class="btn btn-secondary btn-sm ow-hide-rev-btn" data-id="' + escapeHtml(r.id) + '" data-hidden="' + (r.hidden ? "1" : "0") + '">' +
+                        (r.hidden ? "Unhide" : "Hide") +
+                      '</button>' +
+                      '<button type="button" class="btn btn-danger btn-sm ow-del-rev-btn" data-id="' + escapeHtml(r.id) + '">Delete</button>' +
+                    '</div>' +
+                  '</div>'
+                );
+              }).join("");
+
+          revSection.innerHTML =
+            '<div class="section-header" style="margin-bottom: 12px;">' +
+              '<div>' +
+                '<h2 class="section-title" style="font-size: 1.32rem;">Buyer Ratings &amp; Comments (' + allReviews.length + ')</h2>' +
+                '<p class="section-desc">All buyer ratings across sellers and books. Hide or delete spam or abusive comments.</p>' +
+              '</div>' +
+            '</div>' +
+            '<div class="panel" style="margin-bottom: 14px;">' +
+              '<h3 class="section-title" style="font-size: 1.05rem; margin-bottom: 8px;">Average Rating per Seller</h3>' +
+              sellerAvgHtml +
+            '</div>' +
+            '<div class="tabs-row" style="margin-bottom: 14px;">' +
+              '<button type="button" class="tab-btn' + (reviewFilter === "all" ? " is-active" : "") + '" id="ow-rev-filter-all">All Comments (' + allReviews.length + ')</button>' +
+              '<button type="button" class="tab-btn' + (reviewFilter === "reported" ? " is-active" : "") + '" id="ow-rev-filter-reported">Reported (' + reportedCount + ')</button>' +
+            '</div>' +
+            '<div>' + revCardsHtml + '</div>';
+
+          document.getElementById("ow-rev-filter-all").addEventListener("click", function () {
+            reviewFilter = "all";
+            renderOwnerReviews();
+          });
+          document.getElementById("ow-rev-filter-reported").addEventListener("click", function () {
+            reviewFilter = "reported";
+            renderOwnerReviews();
+          });
+          revSection.querySelectorAll(".ow-hide-rev-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              const id = btn.getAttribute("data-id");
+              const isHidden = btn.getAttribute("data-hidden") === "1";
+              const res = setBookReviewHidden(id, !isHidden, seller.sellerId);
+              if (!res.ok) { showToast(res.message); return; }
+              showToast(isHidden ? "Comment is visible again." : "Comment hidden from public book page.");
+              renderOwnerReviews();
+            });
+          });
+          revSection.querySelectorAll(".ow-del-rev-btn").forEach(function (btn) {
+            btn.addEventListener("click", async function () {
+              const confirmed = await showConfirmDialog({
+                title: "Delete buyer comment?",
+                message: "Permanently remove this buyer rating and comment from the store?",
+                confirmLabel: "Delete",
+                cancelLabel: "Cancel",
+                danger: true
+              });
+              if (!confirmed) return;
+              const res = deleteBookReview(btn.getAttribute("data-id"), seller.sellerId);
+              if (!res.ok) { showToast(res.message); return; }
+              showToast("Buyer comment deleted.");
+              renderOwnerReviews();
+            });
+          });
+        }
+
+        /* ---------- Private Seller Feedback Inbox (AKASH-001 ONLY) ---------- */
+        function renderOwnerSellerFeedback() {
+          const fbSection = document.getElementById("owner-feedback-section");
+          if (!fbSection) return;
+          const fbRes = getAllSellerFeedbackForOwner(seller.sellerId);
+          if (!fbRes.ok) return;
+          const items = fbRes.feedback;
+
+          const cardsHtml = items.length === 0
+            ? '<div class="empty-state"><p>No seller feedback sent to admin yet.</p></div>'
+            : items.map(function (f) {
+                const dateStr = new Date(f.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+                return (
+                  '<div class="review-card" data-sfb-id="' + escapeHtml(f.id) + '">' +
+                    '<div class="review-card-top">' +
+                      '<div>' +
+                        (f.reviewed ? '<span class="review-badge is-reviewed">Reviewed</span>' : '<span class="review-badge is-reported">New</span>') +
+                        '<strong>' + escapeHtml(f.sellerName) + '</strong> · <strong>' + escapeHtml(f.sellerId) + '</strong>' +
+                        '<div class="review-meta">Topic: ' + escapeHtml(f.topic) + ' · ' + escapeHtml(dateStr) + '</div>' +
+                      '</div>' +
+                    '</div>' +
+                    '<p class="review-comment">' + escapeHtml(f.message) + '</p>' +
+                    '<div class="review-actions">' +
+                      '<button type="button" class="btn btn-secondary btn-sm ow-fb-review-btn" data-id="' + escapeHtml(f.id) + '" data-reviewed="' + (f.reviewed ? "1" : "0") + '">' +
+                        (f.reviewed ? "Mark Unread" : "Mark Reviewed") +
+                      '</button>' +
+                      '<button type="button" class="btn btn-danger btn-sm ow-fb-del-btn" data-id="' + escapeHtml(f.id) + '">Delete</button>' +
+                    '</div>' +
+                  '</div>'
+                );
+              }).join("");
+
+          fbSection.innerHTML =
+            '<div class="section-header" style="margin-bottom: 12px;">' +
+              '<div>' +
+                '<h2 class="section-title" style="font-size: 1.32rem;">Seller Feedback to Admin (' + items.length + ')</h2>' +
+                '<p class="section-desc">Private feedback from sellers about Medhira — visible only to <strong>AKASH-001</strong> (never public, never shown to buyers or other sellers).</p>' +
+              '</div>' +
+            '</div>' +
+            '<div>' + cardsHtml + '</div>';
+
+          fbSection.querySelectorAll(".ow-fb-review-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              const id = btn.getAttribute("data-id");
+              const isReviewed = btn.getAttribute("data-reviewed") === "1";
+              const res = markSellerFeedbackReviewed(id, !isReviewed, seller.sellerId);
+              if (!res.ok) { showToast(res.message); return; }
+              renderOwnerSellerFeedback();
+            });
+          });
+          fbSection.querySelectorAll(".ow-fb-del-btn").forEach(function (btn) {
+            btn.addEventListener("click", async function () {
+              const confirmed = await showConfirmDialog({
+                title: "Delete seller feedback?",
+                message: "Remove this seller feedback note from your owner inbox?",
+                confirmLabel: "Delete",
+                cancelLabel: "Cancel",
+                danger: true
+              });
+              if (!confirmed) return;
+              const res = deleteSellerFeedback(btn.getAttribute("data-id"), seller.sellerId);
+              if (!res.ok) { showToast(res.message); return; }
+              showToast("Seller feedback deleted.");
+              renderOwnerSellerFeedback();
+            });
+          });
+        }
+
+        renderOwnerReviews();
+        renderOwnerSellerFeedback();
       }
 
       const active = getActiveSeller();
