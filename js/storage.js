@@ -1364,6 +1364,7 @@ function getOwnerAnalytics(requestingSellerId) {
   ensureSeller(getAkashSellerProfile());
   registeredSellers.forEach(function (s) { ensureSeller(s); });
   allBooks.forEach(function (b) {
+    if (!b.seller || !b.seller.sellerId) return;
     const rec = ensureSeller(b.seller);
     rec.booksCount += 1;
   });

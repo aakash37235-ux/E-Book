@@ -121,7 +121,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Deccan Desk Press",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Pune, Maharashtra",
       isNew: false,
       badge: null,
@@ -172,7 +172,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Banyan Leaf Books",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Bengaluru, Karnataka",
       isNew: false,
       badge: null,
@@ -223,7 +223,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Riverbend Readers",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Kolkata, West Bengal",
       isNew: false,
       badge: null,
@@ -274,7 +274,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Pink City Publishers",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Jaipur, Rajasthan",
       isNew: false,
       badge: null,
@@ -325,7 +325,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Backwater Tales Co.",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Kochi, Kerala",
       isNew: false,
       badge: null,
@@ -376,7 +376,7 @@ const STORE_BOOKS = [
     language: "Hindi / English Notes",
     seller: {
       name: "Charminar Shelf",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Hyderabad, Telangana",
       isNew: false,
       badge: null,
@@ -427,7 +427,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Sabarmati Editions",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Ahmedabad, Gujarat",
       isNew: false,
       badge: null,
@@ -478,7 +478,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Gomti Ink House",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Lucknow, Uttar Pradesh",
       isNew: false,
       badge: null,
@@ -529,7 +529,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Chamundi Book Guild",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Mysuru, Karnataka",
       isNew: false,
       badge: null,
@@ -580,7 +580,7 @@ const STORE_BOOKS = [
     language: "Assamese / English Parallel",
     seller: {
       name: "Brahmaputra Pages",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Guwahati, Assam",
       isNew: false,
       badge: null,
@@ -631,7 +631,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Shivalik Print Studio",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Chandigarh",
       isNew: false,
       badge: null,
@@ -682,7 +682,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Little Lantern Books",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Kochi, Kerala",
       isNew: false,
       badge: null,
@@ -733,7 +733,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Peacock Feather Press",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Jaipur, Rajasthan",
       isNew: false,
       badge: null,
@@ -784,7 +784,7 @@ const STORE_BOOKS = [
     language: "English",
     seller: {
       name: "Marina Shore Books",
-      sellerId: null,
+      sellerId: "AKASH-001",
       city: "Chennai, Tamil Nadu",
       isNew: false,
       badge: null,
