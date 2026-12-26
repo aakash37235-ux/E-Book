@@ -2218,4 +2218,20 @@ p {
   margin-top: 6px;
 }
 
+.owner-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .owner-mini-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
 

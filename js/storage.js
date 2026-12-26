@@ -877,4 +877,155 @@ function saveContactMessage(msg) {
   return { ok: true };
 }
 
+/* ---------- Owner Dashboard Analytics (AKASH-001 ONLY, 20% / 80% split) ---------- */
+
+function computeCommissionSplit(salePrice) {
+  const gross = Math.max(0, Math.round(Number(salePrice) || 0));
+  const commission = Math.round(gross * 0.2); // e.g. ₹299 -> ₹60
+  const sellerShare = gross - commission;     // e.g. ₹299 -> ₹239
+  return { gross: gross, commission: commission, sellerShare: sellerShare };
+}
+
+function getOwnerAnalytics(requestingSellerId) {
+  if (String(requestingSellerId || "").toUpperCase() !== ADMIN_SELLER_ID) {
+    return { ok: false, message: "Only Seller ID AKASH-001 can view the Owner Dashboard." };
+  }
+
+  const allBooks = getCatalogBooks({ includeHidden: true });
+  const visibleBooks = allBooks.filter(function (b) { return !b.isHidden; });
+  const orders = getOrders();
+  const registeredSellers = getRegisteredSellers();
+
+  // Build seller map keyed by sellerId (if present) or normalized seller name.
+  const sellerMap = {};
+  function ensureSeller(sellerObj) {
+    const hasId = Boolean(sellerObj && sellerObj.sellerId);
+    const key = hasId
+      ? "ID:" + String(sellerObj.sellerId).toUpperCase()
+      : "NAME:" + String((sellerObj && sellerObj.name) || "Unknown Seller").toLowerCase();
+    if (!sellerMap[key]) {
+      sellerMap[key] = {
+        key: key,
+        name: (sellerObj && sellerObj.name) || "Unknown Seller",
+        sellerId: hasId ? String(sellerObj.sellerId).toUpperCase() : null,
+        city: (sellerObj && sellerObj.city) || "India",
+        isNew: Boolean(sellerObj && sellerObj.isNew),
+        booksCount: 0,
+        orderIds: {},
+        revenue: 0,
+        commission: 0,
+        sellerEarnings: 0
+      };
+    }
+    return sellerMap[key];
+  }
+
+  // Register Akash first, then registered sellers, then all books' sellers.
+  ensureSeller(getAkashSellerProfile());
+  registeredSellers.forEach(function (s) { ensureSeller(s); });
+  allBooks.forEach(function (b) {
+    const rec = ensureSeller(b.seller);
+    rec.booksCount += 1;
+  });
+
+  // Track revenue & 20/80 commission split per sold item.
+  let totalRevenue = 0;
+  let totalCommission = 0;
+  let totalSellerPayout = 0;
+
+  // Build buyer map from signed-up accounts and order emails.
+  const buyerMap = {};
+  function ensureBuyer(email, name) {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const key = cleanEmail || ("NAME:" + String(name || "Guest Reader").trim().toLowerCase());
+    if (!buyerMap[key]) {
+      buyerMap[key] = {
+        name: String(name || "Reader").trim() || "Reader",
+        email: cleanEmail || "No email provided",
+        booksBought: 0,
+        ordersCount: 0,
+        totalSpent: 0
+      };
+    } else if ((!buyerMap[key].name || buyerMap[key].name === "Reader") && name) {
+      buyerMap[key].name = String(name).trim();
+    }
+    return buyerMap[key];
+  }
+
+  getUsers().forEach(function (u) {
+    ensureBuyer(u.email, u.name);
+  });
+
+  orders.forEach(function (order) {
+    const rawItems = Array.isArray(order.items) && order.items.length > 0
+      ? order.items
+      : (order.bookIds || []).map(function (id) {
+          const found = getBookById(id);
+          return { bookId: id, title: found ? found.title : id, price: found ? found.price : 0 };
+        });
+
+    const buyer = ensureBuyer(order.buyerEmail, order.buyerName);
+    buyer.ordersCount += 1;
+
+    rawItems.forEach(function (item) {
+      const book = getBookById(item.bookId);
+      const split = computeCommissionSplit(item.price);
+      totalRevenue += split.gross;
+      totalCommission += split.commission;
+      totalSellerPayout += split.sellerShare;
+
+      buyer.booksBought += 1;
+      buyer.totalSpent += split.gross;
+
+      const sRec = ensureSeller(book ? book.seller : { name: "Unknown Seller" });
+      sRec.orderIds[order.orderId] = true;
+      sRec.revenue += split.gross;
+      sRec.commission += split.commission;
+      sRec.sellerEarnings += split.sellerShare;
+    });
+  });
+
+  const sellersList = Object.keys(sellerMap).map(function (k) {
+    const s = sellerMap[k];
+    return {
+      name: s.name,
+      sellerId: s.sellerId,
+      city: s.city,
+      isNew: s.isNew,
+      booksCount: s.booksCount,
+      ordersCount: Object.keys(s.orderIds).length,
+      revenue: s.revenue,
+      commission: s.commission,
+      sellerEarnings: s.sellerEarnings
+    };
+  }).sort(function (a, b) {
+    if (a.sellerId === ADMIN_SELLER_ID) return -1;
+    if (b.sellerId === ADMIN_SELLER_ID) return 1;
+    return b.revenue - a.revenue || a.name.localeCompare(b.name);
+  });
+
+  const buyersList = Object.keys(buyerMap).map(function (k) {
+    return buyerMap[k];
+  }).sort(function (a, b) {
+    return b.booksBought - a.booksBought || b.totalSpent - a.totalSpent || a.name.localeCompare(b.name);
+  });
+
+  return {
+    ok: true,
+    totals: {
+      totalRevenue: totalRevenue,
+      totalCommission: totalCommission,
+      totalSellerPayout: totalSellerPayout,
+      sellersCount: sellersList.length,
+      buyersCount: buyersList.length,
+      booksCount: allBooks.length,
+      visibleBooksCount: visibleBooks.length,
+      ordersCount: orders.length
+    },
+    sellers: sellersList,
+    buyers: buyersList
+  };
+}
+
+
 

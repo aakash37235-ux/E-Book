@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Owner Dashboard (AKASH-001) — Medhira E-Book Store</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Private owner dashboard for Akash Prabhu (AKASH-001) showing total demo revenue, Medhira's 20% commission, 80% seller payout, seller count, and buyer count.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main class="container" style="padding-bottom: 56px;">
+    <div class="page-header">
+      <div class="admin-header-bar">
+        <div>
+          <p class="hero-eyebrow" style="margin-bottom: 6px;">Owner Only · Seller ID AKASH-001</p>
+          <h1 class="page-title">Medhira Owner Dashboard</h1>
+          <p class="page-subtitle">Store-wide demo sales, 20% Medhira commission, 80% seller payout, sellers, and buyers at a glance.</p>
+        </div>
+        <div class="admin-actions-row" id="owner-top-actions"></div>
+      </div>
+    </div>
+
+    <div class="warning-box" role="alert">
+      <span id="warn-icon"></span>
+      <div>
+        <strong>Preview only — demo/sample orders, no real money yet.</strong>
+        All numbers come from browser <code>localStorage</code>. No secret keys are stored in GitHub, and real server-side admin authentication is required before launching live.
+      </div>
+    </div>
+
+    <div id="owner-root"></div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="data/books.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (function () {
+      renderSiteHeader("admin");
+      renderSiteFooter();
+      document.getElementById("warn-icon").innerHTML = getSvgIcon("shield");
+
+      const root = document.getElementById("owner-root");
+      const topActions = document.getElementById("owner-top-actions");
+      let gateError = "";
+
+      function renderBlocked(seller) {
+        topActions.innerHTML =
+          '<a href="admin.html" class="btn btn-secondary btn-sm">Back to My Dashboard</a>';
+        root.innerHTML =
+          '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
+            '<div class="panel">' +
+              '<h2 class="section-title" style="font-size: 1.35rem; color: #8f2424; margin-bottom: 8px;">Owner Access Only</h2>' +
+              '<p style="color: var(--ink-secondary); margin-bottom: 18px;">' +
+                'You are currently signed in as <strong>' + escapeHtml(seller.sellerId) + '</strong> (' + escapeHtml(seller.name) + '). ' +
+                'Only store owner <strong>AKASH-001</strong> can view Medhira\'s overall revenue, commission, sellers list, or buyers list.' +
+              '</p>' +
+              '<div class="detail-actions">' +
+                '<a href="admin.html" class="btn btn-primary">Open My Seller Dashboard</a>' +
+                '<button type="button" class="btn btn-secondary" id="owner-switch-btn">Sign Out</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+
+        document.getElementById("owner-switch-btn").addEventListener("click", function () {
+          lockAdmin();
+          gateError = "";
+          renderGate();
+        });
+      }
+
+      function renderGate() {
+        const pinSet = isAdminPinSet();
+        topActions.innerHTML = '<a href="admin.html" class="btn btn-secondary btn-sm">Seller Dashboard</a>';
+        root.innerHTML =
+          '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
+            '<div class="panel">' +
+              '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">' +
+                (pinSet ? "Owner Sign In (AKASH-001)" : "Set Up Owner Passcode (AKASH-001)") +
+              '</h2>' +
+              '<p class="section-desc" style="margin-bottom: 18px;">' +
+                (pinSet
+                  ? "Enter Akash Prabhu's Seller ID (AKASH-001) and preview passcode to open the owner dashboard."
+                  : "First visit on this browser: choose a fake 6+ character preview passcode for AKASH-001.") +
+              '</p>' +
+              (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') +
+              '<form id="owner-gate-form" novalidate>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="ow-seller-id">Seller ID</label>' +
+                  '<input class="form-input" type="text" id="ow-seller-id" placeholder="AKASH-001" required>' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="ow-pin">Owner Preview Passcode</label>' +
+                  '<input class="form-input" type="password" id="ow-pin" minlength="6" placeholder="Enter your preview passcode" required>' +
+                '</div>' +
+                '<button type="submit" class="btn btn-primary btn-lg btn-block" id="owner-gate-submit">' +
+                  (pinSet ? "Open Owner Dashboard" : "Set Passcode & Open Owner Dashboard") +
+                '</button>' +
+              '</form>' +
+            '</div>' +
+          '</div>';
+
+        document.getElementById("owner-gate-form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          const sellerId = document.getElementById("ow-seller-id").value.trim().toUpperCase();
+          const pin = document.getElementById("ow-pin").value;
+          if (sellerId !== ADMIN_SELLER_ID) {
+            gateError = "Only Seller ID AKASH-001 can open the Owner Dashboard.";
+            renderGate();
+            return;
+          }
+          const res = pinSet ? signInSeller(sellerId, pin) : setupAdminPin(sellerId, pin);
+          if (!res.ok) {
+            gateError = res.message;
+            renderGate();
+            return;
+          }
+          gateError = "";
+          renderDashboard(res.seller);
+        });
+      }
+
+      function renderDashboard(seller) {
+        const analytics = getOwnerAnalytics(seller.sellerId);
+        if (!analytics.ok) {
+          renderBlocked(seller);
+          return;
+        }
+
+        const t = analytics.totals;
+        topActions.innerHTML =
+          '<a href="admin.html" class="btn btn-secondary btn-sm">My Seller Books</a>' +
+          '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>' +
+          '<button type="button" class="btn btn-ghost btn-sm" id="owner-signout-btn">Sign Out</button>';
+
+        document.getElementById("owner-signout-btn").addEventListener("click", function () {
+          lockAdmin();
+          gateError = "";
+          renderGate();
+        });
+
+        const sellersHtml = analytics.sellers.map(function (s) {
+          const idTag = s.sellerId ? " · <strong>" + escapeHtml(s.sellerId) + "</strong>" : " · Sample seller";
+          return (
+            '<div class="order-card">' +
+              '<div class="order-card-top">' +
+                '<div>' +
+                  '<div class="book-title">' + escapeHtml(s.name) + '</div>' +
+                  '<div class="order-meta">' + escapeHtml(s.city) + idTag + (s.isNew ? " · New seller" : "") + '</div>' +
+                '</div>' +
+                '<div style="text-align: right;">' +
+                  '<div class="price-selling">' + formatRupees(s.revenue) + '</div>' +
+                  '<div style="font-size: 0.78rem; color: var(--ink-muted);">Total sales</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="owner-mini-grid">' +
+                '<div><span class="stat-label">Books</span><div><strong>' + s.booksCount + '</strong></div></div>' +
+                '<div><span class="stat-label">Orders</span><div><strong>' + s.ordersCount + '</strong></div></div>' +
+                '<div><span class="stat-label">Medhira (20%)</span><div style="color: var(--forest);"><strong>' + formatRupees(s.commission) + '</strong></div></div>' +
+                '<div><span class="stat-label">Seller Gets (80%)</span><div style="color: var(--accent);"><strong>' + formatRupees(s.sellerEarnings) + '</strong></div></div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join("");
+
+        const buyersHtml = analytics.buyers.length === 0
+          ? '<div class="empty-state"><p>No buyers or sample orders recorded in this browser yet.</p></div>'
+          : analytics.buyers.map(function (b) {
+              return (
+                '<div class="order-card">' +
+                  '<div class="order-card-top">' +
+                    '<div>' +
+                      '<div class="book-title">' + escapeHtml(b.name) + '</div>' +
+                      '<div class="order-meta">' + escapeHtml(b.email) + '</div>' +
+                    '</div>' +
+                    '<div style="text-align: right;">' +
+                      '<div class="price-selling">' + b.booksBought + (b.booksBought === 1 ? " book" : " books") + '</div>' +
+                      '<div style="font-size: 0.78rem; color: var(--ink-muted);">' + b.ordersCount + (b.ordersCount === 1 ? " order" : " orders") + ' · ' + formatRupees(b.totalSpent) + ' demo spent</div>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>'
+              );
+            }).join("");
+
+        root.innerHTML =
+          '<div class="stats-grid owner-stats-grid">' +
+            '<div class="stat-card"><div class="stat-label">Total Revenue</div><div class="stat-value" id="ow-revenue">' + formatRupees(t.totalRevenue) + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Medhira 20% Commission</div><div class="stat-value" id="ow-commission" style="color: var(--forest);">' + formatRupees(t.totalCommission) + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Paid to Sellers (80%)</div><div class="stat-value" id="ow-payout" style="color: var(--accent);">' + formatRupees(t.totalSellerPayout) + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Number of Sellers</div><div class="stat-value" id="ow-sellers-count">' + t.sellersCount + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Number of Buyers</div><div class="stat-value" id="ow-buyers-count">' + t.buyersCount + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Number of Books</div><div class="stat-value" id="ow-books-count">' + t.booksCount + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Number of Orders</div><div class="stat-value" id="ow-orders-count">' + t.ordersCount + '</div></div>' +
+          '</div>' +
+
+          '<div class="info-box">' +
+            '<strong>Commission rule:</strong> Medhira keeps <strong>20%</strong> of each sale price and the seller gets <strong>80%</strong> ' +
+            '(rounded to whole rupees — e.g., ₹299 book → Medhira keeps <strong>₹60</strong>, seller gets <strong>₹239</strong>).' +
+          '</div>' +
+
+          '<section style="margin-bottom: 32px;">' +
+            '<div class="section-header" style="margin-bottom: 12px;">' +
+              '<div>' +
+                '<h2 class="section-title" style="font-size: 1.32rem;">All Sellers (' + t.sellersCount + ')</h2>' +
+                '<p class="section-desc">Each seller\'s books, orders, demo sales, 20% commission, and 80% earnings.</p>' +
+              '</div>' +
+            '</div>' +
+            '<div class="admin-list">' + sellersHtml + '</div>' +
+          '</section>' +
+
+          '<section>' +
+            '<div class="section-header" style="margin-bottom: 12px;">' +
+              '<div>' +
+                '<h2 class="section-title" style="font-size: 1.32rem;">All Buyers (' + t.buyersCount + ')</h2>' +
+                '<p class="section-desc">Shows every signed-up or checkout buyer and how many books they bought.</p>' +
+              '</div>' +
+            '</div>' +
+            '<div class="admin-list">' + buyersHtml + '</div>' +
+          '</section>';
+      }
+
+      const active = getActiveSeller();
+      if (!active) {
+        renderGate();
+      } else if (active.sellerId !== ADMIN_SELLER_ID) {
+        renderBlocked(active);
+      } else {
+        renderDashboard(active);
+      }
+    })();
+  </script>
+</body>
+</html>

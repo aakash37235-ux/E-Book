@@ -558,6 +558,7 @@
         dashSubtitle.textContent = "Showing only books, sample orders, and demo sales belonging to " + seller.sellerId + ".";
 
         topActions.innerHTML =
+          (seller.isOwner ? '<a href="owner.html" class="btn btn-forest btn-sm" id="open-owner-dash-btn">Owner Dashboard</a>' : '') +
           (seller.isOwner ? '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>' : '') +
           '<a href="sell.html" class="btn btn-secondary btn-sm">Sell Page</a>' +
           '<a href="index.html" class="btn btn-secondary btn-sm">View Store</a>' +
