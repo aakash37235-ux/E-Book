@@ -472,6 +472,13 @@ function getBooksForSeller(sellerId, options) {
   });
 }
 
+function computeCommissionSplit(salePrice) {
+  const gross = Math.max(0, Math.round(Number(salePrice) || 0));
+  const commission = Math.round(gross * 0.2); // e.g. ₹299 -> ₹60
+  const sellerShare = gross - commission;     // e.g. ₹299 -> ₹239
+  return { gross: gross, commission: commission, sellerShare: sellerShare };
+}
+
 function getOrdersForSeller(sellerId) {
   const target = String(sellerId || "").toUpperCase();
   if (!target) return [];
@@ -487,13 +494,22 @@ function getOrdersForSeller(sellerId) {
     const ownItems = rawItems.filter(function (item) {
       const book = getBookById(item.bookId);
       return canSellerManageBook(target, book);
+    }).map(function (item) {
+      const split = computeCommissionSplit(item.price);
+      return {
+        bookId: item.bookId,
+        title: item.title,
+        price: split.gross,
+        commission: split.commission,
+        sellerEarnings: split.sellerShare
+      };
     });
 
     if (ownItems.length === 0) return null;
 
-    const sellerTotal = ownItems.reduce(function (sum, it) {
-      return sum + (Number(it.price) || 0);
-    }, 0);
+    const sellerTotal = ownItems.reduce(function (sum, it) { return sum + it.price; }, 0);
+    const commissionTotal = ownItems.reduce(function (sum, it) { return sum + it.commission; }, 0);
+    const earningsTotal = ownItems.reduce(function (sum, it) { return sum + it.sellerEarnings; }, 0);
 
     return {
       orderId: order.orderId,
@@ -503,6 +519,8 @@ function getOrdersForSeller(sellerId) {
       buyerAddress: order.buyerAddress,
       items: ownItems,
       totalAmount: sellerTotal,
+      commissionAmount: commissionTotal,
+      sellerEarnings: earningsTotal,
       samplePurchase: true
     };
   }).filter(Boolean);
@@ -878,13 +896,6 @@ function saveContactMessage(msg) {
 }
 
 /* ---------- Owner Dashboard Analytics (AKASH-001 ONLY, 20% / 80% split) ---------- */
-
-function computeCommissionSplit(salePrice) {
-  const gross = Math.max(0, Math.round(Number(salePrice) || 0));
-  const commission = Math.round(gross * 0.2); // e.g. ₹299 -> ₹60
-  const sellerShare = gross - commission;     // e.g. ₹299 -> ₹239
-  return { gross: gross, commission: commission, sellerShare: sellerShare };
-}
 
 function getOwnerAnalytics(requestingSellerId) {
   if (String(requestingSellerId || "").toUpperCase() !== ADMIN_SELLER_ID) {

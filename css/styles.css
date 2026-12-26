@@ -2227,11 +2227,27 @@ p {
   font-size: 0.9rem;
 }
 
+.commission-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+  font-size: 0.9rem;
+}
+
 @media (max-width: 600px) {
   .owner-mini-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+@media (max-width: 520px) {
+  .commission-mini-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
 
 
