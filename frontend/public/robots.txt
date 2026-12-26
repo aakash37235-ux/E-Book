@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /account.html
+Disallow: /admin.html
+Disallow: /cart.html
+Disallow: /checkout.html
+Disallow: /library.html
+Disallow: /owner.html
+Disallow: /go-live.html
+
+Sitemap: https://e-book-one-sigma.vercel.app/sitemap.xml
