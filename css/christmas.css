@@ -1,0 +1,195 @@
+/*
+ * Temporary Christmas Effects — Medhira E-Book Store (Issue #22)
+ * --------------------------------------------------------------
+ * Easy removal after Christmas:
+ * Set ENABLE_CHRISTMAS_EFFECTS = false in js/common.js (or delete
+ * css/christmas.css, js/christmas.js, and js/vendor/gsap.min.js).
+ */
+
+#christmas-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 70;
+}
+
+/* Festive inline banner — zero overlap with text, search, or buttons */
+.christmas-banner {
+  max-width: 1180px;
+  margin: 12px auto 0;
+  padding: 0 20px;
+}
+
+.christmas-banner-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(192, 57, 43, 0.22);
+  background: linear-gradient(135deg, #fffaf3 0%, #f6ece4 55%, #eef5f0 100%);
+  box-shadow: 0 4px 14px rgba(44, 38, 35, 0.06);
+  overflow: hidden;
+}
+
+.christmas-character {
+  flex: 0 0 auto;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 3px 6px rgba(32, 24, 18, 0.12));
+}
+
+.christmas-santa {
+  width: 56px;
+}
+
+.christmas-snowman {
+  width: 52px;
+}
+
+.christmas-character svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.christmas-banner-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+}
+
+.christmas-banner-title {
+  margin: 0;
+  font-family: "Lora", Georgia, serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #8f2424;
+  line-height: 1.25;
+}
+
+.christmas-banner-sub {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: #4f4640;
+  line-height: 1.35;
+}
+
+.christmas-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 74, 39, 0.28);
+  background: rgba(255, 252, 247, 0.96);
+  backdrop-filter: blur(6px);
+  color: #2c2623;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(32, 24, 18, 0.1);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.christmas-toggle-btn.is-floating {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 75;
+}
+
+.christmas-toggle-btn:hover {
+  background: #ffffff;
+  border-color: rgba(184, 74, 39, 0.55);
+  transform: translateY(-1px);
+}
+
+.christmas-toggle-btn:focus-visible {
+  outline: 2px solid #b84a27;
+  outline-offset: 2px;
+}
+
+.christmas-toggle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2e7d5b;
+  flex-shrink: 0;
+}
+
+.christmas-toggle-btn[aria-pressed="false"] .christmas-toggle-dot {
+  background: #9ca3af;
+}
+
+body.is-christmas-off #christmas-snow-canvas,
+body.is-christmas-off .christmas-character {
+  display: none;
+}
+
+body.is-christmas-off .christmas-banner-copy {
+  text-align: left;
+}
+
+/* Fallback gentle CSS animation if GSAP is unavailable */
+@keyframes christmas-bob-fallback {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.christmas-css-fallback .christmas-santa {
+  animation: christmas-bob-fallback 3.2s ease-in-out infinite;
+}
+
+.christmas-css-fallback .christmas-snowman {
+  animation: christmas-bob-fallback 3.8s ease-in-out infinite;
+}
+
+@media (max-width: 640px) {
+  .christmas-banner {
+    margin: 10px auto 0;
+    padding: 0 14px;
+  }
+
+  .christmas-banner-inner {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .christmas-santa {
+    width: 40px;
+  }
+
+  .christmas-snowman {
+    width: 38px;
+  }
+
+  .christmas-banner-title {
+    font-size: 0.9rem;
+  }
+
+  .christmas-banner-sub {
+    font-size: 0.72rem;
+  }
+
+  .christmas-toggle-btn.is-floating {
+    right: 8px;
+    bottom: 8px;
+    padding: 5px 10px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-css-fallback .christmas-santa,
+  .christmas-css-fallback .christmas-snowman {
+    animation: none;
+  }
+}
