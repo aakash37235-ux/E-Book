@@ -55,6 +55,7 @@
 
   <script src="data/books.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/files.js"></script>
   <script src="js/common.js"></script>
   <script>
     (function () {
@@ -228,13 +229,14 @@
                   : '<span class="status-chip is-live">Visible</span>');
                 if (book.isCustom) chips.push('<span class="status-chip is-custom">Added by you</span>');
                 if (book.isEdited) chips.push('<span class="status-chip is-edited">Edited</span>');
+                if (book.hasUploadedPdf) chips.push('<span class="status-chip is-live">PDF uploaded</span>');
 
                 const sellerLine = escapeHtml(book.seller.name) + " · <strong>" + escapeHtml(book.seller.sellerId) + "</strong> · " + escapeHtml(book.seller.city) + (book.seller.isNew ? " (New seller)" : "");
 
                 return (
                   '<div class="admin-book-row' + (book.isHidden ? " is-hidden" : "") + '" data-book-id="' + escapeHtml(book.id) + '">' +
                     '<div class="admin-thumb">' +
-                      '<img src="' + escapeHtml(book.cover) + '" alt="Cover for ' + escapeHtml(book.title) + '">' +
+                      renderBookCoverImgHtml(book, "") +
                     '</div>' +
                     '<div style="min-width: 0;">' +
                       '<div>' + chips.join("") + '</div>' +
@@ -357,13 +359,32 @@
                 '<label class="form-label" for="add-description">Short Description</label>' +
                 '<textarea class="form-textarea" id="add-description" placeholder="Write 2–3 friendly sentences telling readers what this ebook is about." required></textarea>' +
               '</div>' +
+              '<div class="info-box" style="margin-bottom: 16px;">' +
+                '<strong>Upload note (browser preview only):</strong> Uploaded covers (JPG/PNG/WebP, max <strong>2 MB</strong>) and PDFs (max <strong>10 MB</strong>) are saved in this browser\'s storage (<code>IndexedDB</code>). ' +
+                'A real server file store is needed before real sellers upload real books.' +
+              '</div>' +
               '<div class="form-group">' +
-                '<label class="form-label">Choose a Sample Cover Illustration</label>' +
+                '<div class="upload-box">' +
+                  '<label class="form-label" for="add-cover-file">Upload Your Book Cover Image (JPG, PNG, or WebP — max 2 MB)</label>' +
+                  '<input class="form-input" type="file" id="add-cover-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="background: #fff;">' +
+                  '<div id="cover-upload-status" class="upload-status">Optional if testing — or pick one of the sample covers below.</div>' +
+                  '<div id="cover-upload-preview" class="upload-preview-row" hidden></div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<div class="upload-box">' +
+                  '<label class="form-label" for="add-pdf-file">Upload Your Book PDF (PDF only — max 10 MB)</label>' +
+                  '<input class="form-input" type="file" id="add-pdf-file" accept=".pdf,application/pdf" style="background: #fff;">' +
+                  '<div id="pdf-upload-status" class="upload-status">Buyers read this real PDF in My Library, and the first 3 pages show as free sample pages.</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label">Or Choose a Fallback Sample Cover Illustration</label>' +
                 '<input type="hidden" id="add-cover" value="assets/covers/b01.jpg">' +
                 '<div class="cover-picker-grid" id="add-cover-picker">' + coverPickerHtml + '</div>' +
               '</div>' +
               '<div class="form-group">' +
-                '<label class="form-label" for="add-sample1">Sample Page 1 (optional)</label>' +
+                '<label class="form-label" for="add-sample1">Sample Page 1 Text (used if no PDF uploaded)</label>' +
                 '<textarea class="form-textarea" id="add-sample1" style="min-height: 68px;" placeholder="Leave blank to use friendly sample preview text."></textarea>' +
               '</div>' +
               '<label class="checklist-item" style="margin-bottom: 18px;">' +
@@ -684,14 +705,18 @@
           });
         });
 
+        hydrateUploadedCovers(root);
+
         root.querySelectorAll(".delete-book-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
             if (!window.confirm("Delete this book from your dashboard?")) return;
-            const res = deleteCustomBook(btn.getAttribute("data-id"), seller.sellerId);
+            const id = btn.getAttribute("data-id");
+            const res = deleteCustomBook(id, seller.sellerId);
             if (!res.ok) {
               showToast(res.message);
               return;
             }
+            deleteUploadedBookFiles(id);
             showToast("Deleted book.");
             renderDashboard(seller);
           });
@@ -703,6 +728,25 @@
           const priceInput = document.getElementById("add-price");
           const discPreview = document.getElementById("add-discount-preview");
           const coverHidden = document.getElementById("add-cover");
+          const coverFileInput = document.getElementById("add-cover-file");
+          const coverStatus = document.getElementById("cover-upload-status");
+          const coverPreview = document.getElementById("cover-upload-preview");
+          const pdfFileInput = document.getElementById("add-pdf-file");
+          const pdfStatus = document.getElementById("pdf-upload-status");
+          const submitBtn = document.getElementById("add-book-submit");
+
+          let validatedCover = null;
+          let coverValidationError = null;
+          let coverPreviewUrl = null;
+          let validatedPdf = null;
+          let pdfValidationError = null;
+
+          function clearCoverPreviewUrl() {
+            if (coverPreviewUrl) {
+              URL.revokeObjectURL(coverPreviewUrl);
+              coverPreviewUrl = null;
+            }
+          }
 
           function updateDiscountText() {
             const m = Number(mrpInput.value) || 0;
@@ -718,6 +762,64 @@
           mrpInput.addEventListener("input", updateDiscountText);
           priceInput.addEventListener("input", updateDiscountText);
 
+          coverFileInput.addEventListener("change", function () {
+            clearCoverPreviewUrl();
+            validatedCover = null;
+            coverValidationError = null;
+            const file = coverFileInput.files && coverFileInput.files[0];
+            if (!file) {
+              coverStatus.className = "upload-status";
+              coverStatus.textContent = "Optional if testing — or pick one of the sample covers below.";
+              coverPreview.hidden = true;
+              coverPreview.innerHTML = "";
+              return;
+            }
+            coverStatus.className = "upload-status";
+            coverStatus.textContent = "Checking cover image...";
+            validateCoverFile(file).then(function (res) {
+              if (!res.ok) {
+                coverValidationError = res.message;
+                coverStatus.className = "upload-status is-error";
+                coverStatus.textContent = res.message;
+                coverPreview.hidden = true;
+                coverPreview.innerHTML = "";
+                return;
+              }
+              validatedCover = res;
+              coverPreviewUrl = URL.createObjectURL(res.blob);
+              coverStatus.className = "upload-status is-ok";
+              coverStatus.textContent = "Valid cover image: " + res.fileName + " (" + formatFileSize(res.size) + ")";
+              coverPreview.hidden = false;
+              coverPreview.innerHTML =
+                '<img src="' + coverPreviewUrl + '" alt="Uploaded cover preview" class="upload-preview-thumb">' +
+                '<span style="font-size: 0.84rem; color: var(--ink-secondary);">Ready to display on Home, Book page, Cart, and My Library.</span>';
+            });
+          });
+
+          pdfFileInput.addEventListener("change", function () {
+            validatedPdf = null;
+            pdfValidationError = null;
+            const file = pdfFileInput.files && pdfFileInput.files[0];
+            if (!file) {
+              pdfStatus.className = "upload-status";
+              pdfStatus.textContent = "Buyers read this real PDF in My Library, and the first 3 pages show as free sample pages.";
+              return;
+            }
+            pdfStatus.className = "upload-status";
+            pdfStatus.textContent = "Checking PDF file...";
+            validatePdfFile(file).then(function (res) {
+              if (!res.ok) {
+                pdfValidationError = res.message;
+                pdfStatus.className = "upload-status is-error";
+                pdfStatus.textContent = res.message;
+                return;
+              }
+              validatedPdf = res;
+              pdfStatus.className = "upload-status is-ok";
+              pdfStatus.textContent = "Valid PDF: " + res.fileName + " (" + formatFileSize(res.size) + ") — ready to upload.";
+            });
+          });
+
           root.querySelectorAll(".cover-option").forEach(function (btn) {
             btn.addEventListener("click", function () {
               root.querySelectorAll(".cover-option").forEach(function (b) { b.classList.remove("is-selected"); });
@@ -726,31 +828,100 @@
             });
           });
 
-          addForm.addEventListener("submit", function (e) {
+          addForm.addEventListener("submit", async function (e) {
             e.preventDefault();
+            const errBox = document.getElementById("add-form-error");
+            function showAddErr(msg) {
+              if (errBox) {
+                errBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(msg) + '</div>';
+                errBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }
+            }
+
+            // Re-validate immediately if user clicked submit right after picking a file.
+            const rawCoverFile = coverFileInput.files && coverFileInput.files[0];
+            if (rawCoverFile && !validatedCover && !coverValidationError) {
+              const cCheck = await validateCoverFile(rawCoverFile);
+              if (!cCheck.ok) {
+                coverValidationError = cCheck.message;
+                coverStatus.className = "upload-status is-error";
+                coverStatus.textContent = cCheck.message;
+              } else {
+                validatedCover = cCheck;
+              }
+            }
+
+            const rawPdfFile = pdfFileInput.files && pdfFileInput.files[0];
+            if (rawPdfFile && !validatedPdf && !pdfValidationError) {
+              const pCheck = await validatePdfFile(rawPdfFile);
+              if (!pCheck.ok) {
+                pdfValidationError = pCheck.message;
+                pdfStatus.className = "upload-status is-error";
+                pdfStatus.textContent = pCheck.message;
+              } else {
+                validatedPdf = pCheck;
+              }
+            }
+
+            if (coverValidationError) {
+              showAddErr(coverValidationError);
+              return;
+            }
+            if (pdfValidationError) {
+              showAddErr(pdfValidationError);
+              return;
+            }
+
+            const bookId = "custom-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000));
+            const origText = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Saving book...";
+
+            try {
+              if (validatedCover) {
+                await saveUploadedBookCover(bookId, validatedCover.blob);
+              }
+              if (validatedPdf) {
+                await saveUploadedBookPdf(bookId, validatedPdf.blob);
+              }
+            } catch (storageErr) {
+              await deleteUploadedBookFiles(bookId);
+              submitBtn.disabled = false;
+              submitBtn.textContent = origText;
+              showAddErr("Could not save uploaded file in this browser (storage may be blocked or full). Please try a smaller file or allow browser storage.");
+              return;
+            }
+
             const res = addCustomBook({
+              id: bookId,
               title: document.getElementById("add-title").value,
               author: document.getElementById("add-author").value,
               category: document.getElementById("add-category").value,
               shelf: document.getElementById("add-shelf").value,
-              format: document.getElementById("add-format").value,
+              format: validatedPdf ? "PDF" : document.getElementById("add-format").value,
               mrp: mrpInput.value,
               price: priceInput.value,
               pages: document.getElementById("add-pages").value,
               language: document.getElementById("add-language").value,
               description: document.getElementById("add-description").value,
               cover: coverHidden.value,
+              hasUploadedCover: Boolean(validatedCover),
+              hasUploadedPdf: Boolean(validatedPdf),
+              pdfFileName: validatedPdf ? validatedPdf.fileName : null,
+              pdfSizeBytes: validatedPdf ? validatedPdf.size : 0,
               sample1: document.getElementById("add-sample1").value,
               ownsRights: document.getElementById("add-owns-rights").checked
             }, seller);
+
             if (!res.ok) {
-              const errBox = document.getElementById("add-form-error");
-              if (errBox) {
-                errBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(res.message) + '</div>';
-                errBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
-              }
+              await deleteUploadedBookFiles(bookId);
+              submitBtn.disabled = false;
+              submitBtn.textContent = origText;
+              showAddErr(res.message);
               return;
             }
+
+            clearCoverPreviewUrl();
             formMsg = null;
             activeTab = "books";
             showToast('Added "' + res.book.title + '" under ' + seller.sellerId + '!');

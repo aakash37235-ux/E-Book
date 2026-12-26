@@ -429,12 +429,16 @@ function addCustomBook(data, activeSeller) {
     "Sample page 3 wraps up the free preview. In Stage 2, verified buyers will download the full ePub or PDF.";
 
   const newBook = {
-    id: "custom-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000)),
+    id: data.id ? String(data.id) : ("custom-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000))),
     title: title,
     author: author,
     category: category,
     shelf: shelf,
     cover: cover,
+    hasUploadedCover: Boolean(data.hasUploadedCover),
+    hasUploadedPdf: Boolean(data.hasUploadedPdf),
+    pdfFileName: data.hasUploadedPdf ? String(data.pdfFileName || "ebook.pdf") : null,
+    pdfSizeBytes: data.hasUploadedPdf ? Math.max(0, Number(data.pdfSizeBytes) || 0) : 0,
     mrp: mrp,
     price: price,
     discountPercent: computeDiscountPercent(mrp, price),

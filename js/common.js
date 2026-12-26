@@ -152,13 +152,23 @@ function updateHeaderCounts() {
   }
 }
 
+function renderBookCoverImgHtml(book, className) {
+  const cls = className ? ' class="' + escapeHtml(className) + '"' : "";
+  const alt = ' alt="Cover illustration for ' + escapeHtml(book.title) + '"';
+  if (book.hasUploadedCover) {
+    const placeholder = typeof COVER_PLACEHOLDER_URI !== "undefined" ? COVER_PLACEHOLDER_URI : book.cover;
+    return '<img src="' + placeholder + '" data-cover-book-id="' + escapeHtml(book.id) + '"' + alt + cls + '>';
+  }
+  return '<img src="' + escapeHtml(book.cover) + '"' + alt + cls + '>';
+}
+
 function renderBookCardHtml(book) {
   const isOwned = isBookInLibrary(book.id);
   return (
     '<article class="book-card">' +
       '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="book-card-link">' +
         '<div class="book-cover-wrap">' +
-          '<img src="' + escapeHtml(book.cover) + '" alt="Cover illustration for ' + escapeHtml(book.title) + '" class="book-cover-img">' +
+          renderBookCoverImgHtml(book, "book-cover-img") +
           '<span class="discount-tag">' + escapeHtml(book.discountPercent) + '% OFF</span>' +
           (isOwned ? '<span class="owned-tag">In Library</span>' : '') +
           '<div class="book-cover-overlay">' +

@@ -27,6 +27,7 @@
 
   <script src="data/books.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/files.js"></script>
   <script src="js/common.js"></script>
   <script>
     (function () {
@@ -41,7 +42,7 @@
           root.innerHTML =
             '<div class="empty-state">' +
               '<h2>Your cart is empty</h2>' +
-              '<p>Browse our 12 sample ebooks and tap Buy or Add to Cart to test checkout.</p>' +
+              '<p>Browse our sample ebooks and tap Buy or Add to Cart to test checkout.</p>' +
               '<a href="index.html" class="btn btn-primary btn-lg">Browse E-Books</a>' +
             '</div>';
           return;
@@ -56,7 +57,7 @@
           return (
             '<div class="cart-item">' +
               '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="cart-thumb">' +
-                '<img src="' + escapeHtml(book.cover) + '" alt="Cover for ' + escapeHtml(book.title) + '">' +
+                renderBookCoverImgHtml(book, "") +
               '</a>' +
               '<div>' +
                 '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="cart-item-title">' + escapeHtml(book.title) + '</a>' +
@@ -102,6 +103,8 @@
               '<a href="index.html" class="btn btn-secondary btn-block" style="margin-top: 10px;">Continue Browsing</a>' +
             '</aside>' +
           '</div>';
+
+        hydrateUploadedCovers(root);
 
         root.querySelectorAll(".remove-cart-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
