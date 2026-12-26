@@ -20,7 +20,9 @@ const STORAGE_KEYS = {
   adminPin: "medhira_preview_admin_pin_v1",
   adminUnlocked: "medhira_preview_admin_unlocked_v1",
   goLiveChecks: "medhira_preview_golive_checks_v1",
-  contactMessages: "medhira_preview_contact_messages_v1"
+  contactMessages: "medhira_preview_contact_messages_v1",
+  sellers: "medhira_preview_sellers_v1",
+  activeSellerId: "medhira_preview_active_seller_v1"
 };
 
 const STORAGE_BLOCKED_MESSAGE =
@@ -379,7 +381,7 @@ function getBooksByCategory(category) {
   });
 }
 
-function addCustomBook(data) {
+function addCustomBook(data, activeSeller) {
   const title = String(data.title || "").trim();
   const author = String(data.author || "").trim();
   const category = String(data.category || "Fiction").trim();
@@ -392,6 +394,12 @@ function addCustomBook(data) {
   const description = String(data.description || "").trim();
   const cover = isSafeCoverUrl(data.cover) ? String(data.cover).trim() : "assets/covers/b01.jpg";
 
+  if (!activeSeller || !activeSeller.sellerId) {
+    return { ok: false, message: "Please sign in with your Seller ID first." };
+  }
+  if (!data.ownsRights) {
+    return { ok: false, message: "Please confirm you own this book or have written permission to sell it." };
+  }
   if (!title || !author || !description) {
     return { ok: false, message: "Please fill in the book title, author, and short description." };
   }
@@ -402,26 +410,16 @@ function addCustomBook(data) {
     return { ok: false, message: "Selling price cannot be higher than the original MRP." };
   }
 
-  const useAkash = data.sellerMode !== "other";
-  const seller = useAkash
-    ? {
-        name: "Akash Prabhu",
-        sellerId: "AKASH-001",
-        city: "Chennai, Tamil Nadu",
-        isNew: true,
-        badge: "New seller",
-        rating: null,
-        ratingCount: 0
-      }
-    : {
-        name: String(data.sellerName || "").trim() || "Sample Indian Press",
-        sellerId: null,
-        city: String(data.sellerCity || "").trim() || "Bengaluru, Karnataka",
-        isNew: false,
-        badge: null,
-        rating: 4.7,
-        ratingCount: 12
-      };
+  // Always stamp the signed-in seller's identity so no seller can spoof another Seller ID.
+  const seller = {
+    name: activeSeller.name,
+    sellerId: activeSeller.sellerId,
+    city: activeSeller.city,
+    isNew: activeSeller.rating == null,
+    badge: activeSeller.rating == null ? "New seller" : null,
+    rating: activeSeller.rating == null ? null : activeSeller.rating,
+    ratingCount: activeSeller.ratingCount || 0
+  };
 
   const sample1 = String(data.sample1 || "").trim() ||
     "Welcome to this sample preview page for " + title + ". Replace this text with your real opening chapter before launching live.";
@@ -431,7 +429,7 @@ function addCustomBook(data) {
     "Sample page 3 wraps up the free preview. In Stage 2, verified buyers will download the full ePub or PDF.";
 
   const newBook = {
-    id: "custom-" + String(Date.now()),
+    id: "custom-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000)),
     title: title,
     author: author,
     category: category,
@@ -461,7 +459,82 @@ function addCustomBook(data) {
   return { ok: true, book: newBook };
 }
 
-function updateBookDetails(bookId, changes) {
+function canSellerManageBook(sellerId, book) {
+  if (!sellerId || !book || !book.seller || !book.seller.sellerId) return false;
+  return String(book.seller.sellerId).toUpperCase() === String(sellerId).toUpperCase();
+}
+
+function getBooksForSeller(sellerId, options) {
+  const opts = options || {};
+  const includeHidden = opts.includeHidden !== false;
+  return getCatalogBooks({ includeHidden: includeHidden }).filter(function (book) {
+    return canSellerManageBook(sellerId, book);
+  });
+}
+
+function computeCommissionSplit(salePrice) {
+  const gross = Math.max(0, Math.round(Number(salePrice) || 0));
+  const commission = Math.round(gross * 0.2); // e.g. ₹299 -> ₹60
+  const sellerShare = gross - commission;     // e.g. ₹299 -> ₹239
+  return { gross: gross, commission: commission, sellerShare: sellerShare };
+}
+
+function getOrdersForSeller(sellerId) {
+  const target = String(sellerId || "").toUpperCase();
+  if (!target) return [];
+
+  return getOrders().map(function (order) {
+    const rawItems = Array.isArray(order.items) && order.items.length > 0
+      ? order.items
+      : (order.bookIds || []).map(function (id) {
+          const found = getBookById(id);
+          return { bookId: id, title: found ? found.title : id, price: found ? found.price : 0 };
+        });
+
+    const ownItems = rawItems.filter(function (item) {
+      const book = getBookById(item.bookId);
+      return canSellerManageBook(target, book);
+    }).map(function (item) {
+      const split = computeCommissionSplit(item.price);
+      return {
+        bookId: item.bookId,
+        title: item.title,
+        price: split.gross,
+        commission: split.commission,
+        sellerEarnings: split.sellerShare
+      };
+    });
+
+    if (ownItems.length === 0) return null;
+
+    const sellerTotal = ownItems.reduce(function (sum, it) { return sum + it.price; }, 0);
+    const commissionTotal = ownItems.reduce(function (sum, it) { return sum + it.commission; }, 0);
+    const earningsTotal = ownItems.reduce(function (sum, it) { return sum + it.sellerEarnings; }, 0);
+
+    return {
+      orderId: order.orderId,
+      purchasedAt: order.purchasedAt,
+      buyerName: order.buyerName,
+      buyerEmail: order.buyerEmail,
+      buyerAddress: order.buyerAddress,
+      items: ownItems,
+      totalAmount: sellerTotal,
+      commissionAmount: commissionTotal,
+      sellerEarnings: earningsTotal,
+      samplePurchase: true
+    };
+  }).filter(Boolean);
+}
+
+function updateBookDetails(bookId, changes, sellerId) {
+  const targetBook = getBookById(bookId);
+  if (!targetBook) {
+    return { ok: false, message: "Could not find that book." };
+  }
+  if (!canSellerManageBook(sellerId, targetBook)) {
+    return { ok: false, message: "You can only edit books belonging to your own Seller ID." };
+  }
+
   const title = String(changes.title || "").trim();
   const author = String(changes.author || "").trim();
   const category = String(changes.category || "Fiction").trim();
@@ -507,11 +580,6 @@ function updateBookDetails(bookId, changes) {
     return { ok: true };
   }
 
-  const baseExists = STORE_BOOKS.some(function (b) { return b.id === bookId; });
-  if (!baseExists) {
-    return { ok: false, message: "Could not find that book." };
-  }
-
   const overrides = getBookOverrides();
   overrides[bookId] = patch;
   if (!writeJson(STORAGE_KEYS.bookOverrides, overrides)) {
@@ -520,7 +588,11 @@ function updateBookDetails(bookId, changes) {
   return { ok: true };
 }
 
-function setBookHidden(bookId, hidden) {
+function setBookHidden(bookId, hidden, sellerId) {
+  const targetBook = getBookById(bookId);
+  if (!targetBook || !canSellerManageBook(sellerId, targetBook)) {
+    return { ok: false, message: "You can only hide or show books belonging to your own Seller ID." };
+  }
   const hiddenSet = new Set(getHiddenBookIds());
   if (hidden) {
     hiddenSet.add(bookId);
@@ -533,7 +605,11 @@ function setBookHidden(bookId, hidden) {
   return { ok: true };
 }
 
-function resetBookOverride(bookId) {
+function resetBookOverride(bookId, sellerId) {
+  const targetBook = getBookById(bookId);
+  if (!targetBook || !canSellerManageBook(sellerId, targetBook)) {
+    return { ok: false, message: "You can only reset books belonging to your own Seller ID." };
+  }
   const overrides = getBookOverrides();
   delete overrides[bookId];
   const hidden = getHiddenBookIds().filter(function (id) { return id !== bookId; });
@@ -543,7 +619,11 @@ function resetBookOverride(bookId) {
   return { ok: true };
 }
 
-function deleteCustomBook(bookId) {
+function deleteCustomBook(bookId, sellerId) {
+  const targetBook = getBookById(bookId);
+  if (!targetBook || !targetBook.isCustom || !canSellerManageBook(sellerId, targetBook)) {
+    return { ok: false, message: "You can only delete books added under your own Seller ID." };
+  }
   const remaining = getCustomBooks().filter(function (b) { return b.id !== bookId; });
   const hidden = getHiddenBookIds().filter(function (id) { return id !== bookId; });
   if (!writeJson(STORAGE_KEYS.customBooks, remaining) || !writeJson(STORAGE_KEYS.hiddenBookIds, hidden)) {
@@ -552,19 +632,157 @@ function deleteCustomBook(bookId) {
   return { ok: true };
 }
 
-function resetAllCatalogChanges() {
-  const ok1 = writeJson(STORAGE_KEYS.customBooks, []);
-  const ok2 = writeJson(STORAGE_KEYS.bookOverrides, {});
-  const ok3 = writeJson(STORAGE_KEYS.hiddenBookIds, []);
-  if (!ok1 || !ok2 || !ok3) {
+function resetSellerCatalogChanges(sellerId) {
+  const target = String(sellerId || "").toUpperCase();
+  const overrides = getBookOverrides();
+  const remainingOverrides = {};
+  Object.keys(overrides).forEach(function (bookId) {
+    const base = STORE_BOOKS.find(function (b) { return b.id === bookId; });
+    if (!base || !canSellerManageBook(target, base)) {
+      remainingOverrides[bookId] = overrides[bookId];
+    }
+  });
+  const remainingCustom = getCustomBooks().filter(function (b) {
+    return !canSellerManageBook(target, b);
+  });
+  const remainingHidden = getHiddenBookIds().filter(function (id) {
+    const book = getBookById(id);
+    return !book || !canSellerManageBook(target, book);
+  });
+  if (
+    !writeJson(STORAGE_KEYS.bookOverrides, remainingOverrides) ||
+    !writeJson(STORAGE_KEYS.customBooks, remainingCustom) ||
+    !writeJson(STORAGE_KEYS.hiddenBookIds, remainingHidden)
+  ) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
   return { ok: true };
 }
 
-/* ---------- Preview Admin Gate (Browser-only, NO secret keys in GitHub) ---------- */
+/* ---------- Seller Accounts & Unique Seller IDs (Browser Preview Only) ---------- */
 
 const ADMIN_SELLER_ID = "AKASH-001";
+
+function getRegisteredSellers() {
+  return readJson(STORAGE_KEYS.sellers, []);
+}
+
+function getAllReservedSellerIds() {
+  const ids = new Set([ADMIN_SELLER_ID]);
+  STORE_BOOKS.forEach(function (book) {
+    if (book.seller && book.seller.sellerId) {
+      ids.add(String(book.seller.sellerId).toUpperCase());
+    }
+  });
+  getRegisteredSellers().forEach(function (seller) {
+    if (seller.sellerId) {
+      ids.add(String(seller.sellerId).toUpperCase());
+    }
+  });
+  return ids;
+}
+
+function generateUniqueSellerId(name) {
+  const firstWord = String(name || "").trim().split(/\s+/)[0] || "";
+  let prefix = firstWord.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 8);
+  if (!prefix) prefix = "SELLER";
+
+  const reserved = getAllReservedSellerIds();
+  let num = 1;
+  while (num < 10000) {
+    const candidate = prefix + "-" + String(num).padStart(3, "0");
+    if (!reserved.has(candidate)) {
+      return candidate;
+    }
+    num += 1;
+  }
+  return prefix + "-" + String(Date.now()).slice(-5);
+}
+
+function registerSeller(data) {
+  const name = String(data.name || "").trim();
+  const city = String(data.city || "").trim();
+  const email = String(data.email || "").trim().toLowerCase();
+  const password = String(data.password || "");
+
+  if (!name || !city || !email || !password) {
+    return { ok: false, message: "Please fill in your name, city/state in India, email, and password." };
+  }
+  if (email.indexOf("@") === -1) {
+    return { ok: false, message: "Please enter a valid email address." };
+  }
+  if (password.length < 6) {
+    return { ok: false, message: "Use at least 6 characters for your preview password." };
+  }
+  if (!data.ownsRights) {
+    return { ok: false, message: "Please confirm you will only list books you own or have written permission to sell." };
+  }
+
+  const sellers = getRegisteredSellers();
+  const emailTaken = sellers.some(function (s) {
+    return String(s.email || "").toLowerCase() === email;
+  });
+  if (emailTaken) {
+    return { ok: false, message: "A seller account with this email already exists in this browser. Sign in with your Seller ID instead." };
+  }
+
+  const sellerId = generateUniqueSellerId(name);
+  const newSeller = {
+    sellerId: sellerId,
+    name: name,
+    city: city,
+    email: email,
+    password: password, // Preview only: plain text stored locally in browser
+    isNew: true,
+    badge: "New seller",
+    rating: null,
+    ratingCount: 0,
+    createdAt: new Date().toISOString()
+  };
+
+  sellers.push(newSeller);
+  if (
+    !writeJson(STORAGE_KEYS.sellers, sellers) ||
+    !writeJson(STORAGE_KEYS.activeSellerId, sellerId) ||
+    !writeJson(STORAGE_KEYS.adminUnlocked, false)
+  ) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+
+  return { ok: true, seller: newSeller };
+}
+
+function getAkashSellerProfile() {
+  return {
+    sellerId: ADMIN_SELLER_ID,
+    name: "Akash Prabhu",
+    city: "Chennai, Tamil Nadu",
+    email: "",
+    isNew: true,
+    badge: "New seller",
+    rating: null,
+    ratingCount: 0,
+    isOwner: true
+  };
+}
+
+function getActiveSeller() {
+  const activeId = readJson(STORAGE_KEYS.activeSellerId, null);
+  if (activeId) {
+    const clean = String(activeId).toUpperCase();
+    if (clean === ADMIN_SELLER_ID) {
+      return getAkashSellerProfile();
+    }
+    const found = getRegisteredSellers().find(function (s) {
+      return String(s.sellerId).toUpperCase() === clean;
+    });
+    if (found) return Object.assign({}, found, { isOwner: false });
+  }
+  if (isAdminUnlocked()) {
+    return getAkashSellerProfile();
+  }
+  return null;
+}
 
 function isAdminPinSet() {
   const pin = readJson(STORAGE_KEYS.adminPin, "");
@@ -579,35 +797,58 @@ function setupAdminPin(sellerId, pin) {
   const cleanSeller = String(sellerId || "").trim().toUpperCase();
   const cleanPin = String(pin || "");
   if (cleanSeller !== ADMIN_SELLER_ID) {
-    return { ok: false, message: "Only Seller ID AKASH-001 can open the Admin page." };
+    return { ok: false, message: "Only Seller ID AKASH-001 can set up the store owner passcode." };
   }
   if (cleanPin.length < 6) {
-    return { ok: false, message: "Use at least 6 characters for your preview admin passcode." };
+    return { ok: false, message: "Use at least 6 characters for your preview passcode." };
   }
-  if (!writeJson(STORAGE_KEYS.adminPin, cleanPin) || !writeJson(STORAGE_KEYS.adminUnlocked, true)) {
+  if (
+    !writeJson(STORAGE_KEYS.adminPin, cleanPin) ||
+    !writeJson(STORAGE_KEYS.adminUnlocked, true) ||
+    !writeJson(STORAGE_KEYS.activeSellerId, ADMIN_SELLER_ID)
+  ) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
-  return { ok: true };
+  return { ok: true, seller: getAkashSellerProfile() };
 }
 
-function unlockAdmin(sellerId, pin) {
-  const cleanSeller = String(sellerId || "").trim().toUpperCase();
-  const cleanPin = String(pin || "");
-  if (cleanSeller !== ADMIN_SELLER_ID) {
-    return { ok: false, message: "Only Seller ID AKASH-001 can open the Admin page." };
+function signInSeller(sellerId, password) {
+  const cleanId = String(sellerId || "").trim().toUpperCase();
+  const cleanPassword = String(password || "");
+  if (!cleanId || !cleanPassword) {
+    return { ok: false, message: "Please enter both your Seller ID and password." };
   }
-  const savedPin = readJson(STORAGE_KEYS.adminPin, "");
-  if (!savedPin || cleanPin !== savedPin) {
-    return { ok: false, message: "Admin passcode did not match the preview passcode saved in this browser." };
+
+  if (cleanId === ADMIN_SELLER_ID) {
+    if (!isAdminPinSet()) {
+      return { ok: false, needsOwnerSetup: true, message: "First visit on this browser: set up a preview passcode for AKASH-001." };
+    }
+    const savedPin = readJson(STORAGE_KEYS.adminPin, "");
+    if (cleanPassword !== savedPin) {
+      return { ok: false, message: "Passcode did not match the preview passcode saved for AKASH-001 in this browser." };
+    }
+    if (!writeJson(STORAGE_KEYS.adminUnlocked, true) || !writeJson(STORAGE_KEYS.activeSellerId, ADMIN_SELLER_ID)) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
+    return { ok: true, seller: getAkashSellerProfile() };
   }
-  if (!writeJson(STORAGE_KEYS.adminUnlocked, true)) {
+
+  const seller = getRegisteredSellers().find(function (s) {
+    return String(s.sellerId).toUpperCase() === cleanId && s.password === cleanPassword;
+  });
+  if (!seller) {
+    return { ok: false, message: "Seller ID or password did not match any seller account in this browser." };
+  }
+  if (!writeJson(STORAGE_KEYS.activeSellerId, seller.sellerId) || !writeJson(STORAGE_KEYS.adminUnlocked, false)) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
-  return { ok: true };
+  return { ok: true, seller: Object.assign({}, seller, { isOwner: false }) };
 }
 
 function lockAdmin() {
-  return writeJson(STORAGE_KEYS.adminUnlocked, false);
+  const ok1 = writeJson(STORAGE_KEYS.adminUnlocked, false);
+  const ok2 = writeJson(STORAGE_KEYS.activeSellerId, null);
+  return ok1 && ok2;
 }
 
 /* ---------- Go-Live Checklist (Browser-saved tick marks) ---------- */
@@ -653,4 +894,5 @@ function saveContactMessage(msg) {
   }
   return { ok: true };
 }
+
 

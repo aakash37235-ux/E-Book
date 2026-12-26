@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin (AKASH-001) — Medhira E-Book Store</title>
+  <title>Seller Dashboard — Medhira E-Book Store</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <meta name="description" content="Admin preview page for Akash (AKASH-001) to add books, manage the 12 sample books, and view sample orders on Medhira E-Book Store.">
+  <meta name="description" content="Sign in with your Seller ID to manage your own books, sample orders, and demo sales on Medhira E-Book Store.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -18,9 +18,9 @@
     <div class="page-header">
       <div class="admin-header-bar">
         <div>
-          <p class="hero-eyebrow" style="margin-bottom: 6px;">Admin Only · Seller AKASH-001</p>
-          <h1 class="page-title">Medhira Admin</h1>
-          <p class="page-subtitle">Add books, manage the 12 invented sample books, and view sample orders — all in plain words.</p>
+          <p class="hero-eyebrow" id="dash-eyebrow" style="margin-bottom: 6px;">Per-Seller Dashboard</p>
+          <h1 class="page-title" id="dash-title">Seller Dashboard</h1>
+          <p class="page-subtitle" id="dash-subtitle">Sign in with your Seller ID to manage only your own books, sample orders, and demo sales.</p>
         </div>
         <div class="admin-actions-row" id="admin-top-actions"></div>
       </div>
@@ -29,8 +29,8 @@
     <div class="warning-box" role="alert">
       <span id="warn-icon"></span>
       <div>
-        <strong>Preview only — no real payment, no real server security yet.</strong>
-        This admin lock and all book changes stay inside your browser only (no secret keys are stored in GitHub). Do not use a real password. Before going live, real admin login must move to your server.
+        <strong>Preview limit — browser storage only, no real payment yet.</strong>
+        Seller accounts, Seller IDs, passwords, and uploaded books are saved in this browser's <code>localStorage</code> only (passwords are plain text in the browser). Do not use a real password. Real server login with hashed passwords is needed before real sellers sign up.
       </div>
     </div>
 
@@ -42,7 +42,7 @@
     <div class="modal-dialog">
       <div class="reader-top">
         <div>
-          <div class="reader-title" id="edit-modal-title">Edit Book</div>
+          <div class="reader-title" id="edit-modal-title">Edit My Book</div>
           <div class="reader-page-indicator">Changes save in this browser only</div>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="edit-close-btn">Close</button>
@@ -64,6 +64,9 @@
 
       const root = document.getElementById("admin-root");
       const topActions = document.getElementById("admin-top-actions");
+      const dashEyebrow = document.getElementById("dash-eyebrow");
+      const dashTitle = document.getElementById("dash-title");
+      const dashSubtitle = document.getElementById("dash-subtitle");
       const editModal = document.getElementById("edit-book-modal");
       const editModalBody = document.getElementById("edit-modal-body");
       const editCloseBtn = document.getElementById("edit-close-btn");
@@ -82,6 +85,8 @@
 
       let activeTab = "books";
       let gateError = "";
+      let gateMode = "signin"; // "signin" or "owner-setup"
+      let lastEnteredSellerId = "";
       let formMsg = null;
 
       function shelfLabel(val) {
@@ -90,39 +95,78 @@
       }
 
       function renderGate() {
-        topActions.innerHTML = '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>';
-        const pinSet = isAdminPinSet();
+        dashEyebrow.textContent = "Per-Seller Dashboard";
+        dashTitle.textContent = "Seller Dashboard";
+        dashSubtitle.textContent = "Sign in with your Seller ID and password to manage only your own books, sample orders, and demo sales.";
+        topActions.innerHTML =
+          '<a href="sell.html" class="btn btn-secondary btn-sm">Sell Your Books</a>' +
+          '<a href="go-live.html" class="btn btn-ghost btn-sm">Go-Live Checklist</a>';
+
+        if (gateMode === "owner-setup") {
+          root.innerHTML =
+            '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
+              '<div class="panel">' +
+                '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Set Up Passcode for AKASH-001</h2>' +
+                '<p class="section-desc" style="margin-bottom: 18px;">First visit on this browser for store owner Akash Prabhu. Choose a fake 6+ character preview passcode (no secret keys are stored in GitHub).</p>' +
+                (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') +
+                '<form id="owner-setup-form" novalidate>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="setup-seller-id">Seller ID</label>' +
+                    '<input class="form-input" type="text" id="setup-seller-id" value="AKASH-001" readonly>' +
+                  '</div>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="setup-pin-input">Create Preview Passcode (at least 6 characters)</label>' +
+                    '<input class="form-input" type="password" id="setup-pin-input" minlength="6" placeholder="e.g. demo1234" required>' +
+                  '</div>' +
+                  '<button type="submit" class="btn btn-primary btn-lg btn-block" id="owner-setup-submit">Set Passcode &amp; Open Dashboard</button>' +
+                '</form>' +
+                '<button type="button" class="btn btn-ghost btn-block" id="back-to-signin-btn" style="margin-top: 10px;">Back to Seller Sign In</button>' +
+              '</div>' +
+            '</div>';
+
+          document.getElementById("back-to-signin-btn").addEventListener("click", function () {
+            gateMode = "signin";
+            gateError = "";
+            renderGate();
+          });
+
+          document.getElementById("owner-setup-form").addEventListener("submit", function (e) {
+            e.preventDefault();
+            const pin = document.getElementById("setup-pin-input").value;
+            const res = setupAdminPin("AKASH-001", pin);
+            if (!res.ok) {
+              gateError = res.message;
+              renderGate();
+              return;
+            }
+            gateError = "";
+            gateMode = "signin";
+            activeTab = "books";
+            renderDashboard(res.seller);
+          });
+          return;
+        }
 
         root.innerHTML =
           '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
             '<div class="panel">' +
-              '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">' +
-                (pinSet ? "Unlock Admin (AKASH-001)" : "Set Up Preview Admin Passcode") +
-              '</h2>' +
-              '<p class="section-desc" style="margin-bottom: 18px;">' +
-                (pinSet
-                  ? "Enter Seller ID AKASH-001 and the preview passcode you saved in this browser."
-                  : "First visit on this browser: confirm Seller ID AKASH-001 and choose a fake 6+ character passcode to lock this preview page.") +
-              '</p>' +
+              '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Sign In with Your Seller ID</h2>' +
+              '<p class="section-desc" style="margin-bottom: 18px;">Each Seller ID opens only its own dashboard — you will never see other sellers\' books, orders, or sales.</p>' +
               (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') +
               '<form id="admin-gate-form" novalidate>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="admin-seller-id">Seller ID</label>' +
-                  '<input class="form-input" type="text" id="admin-seller-id" placeholder="AKASH-001" value="AKASH-001" required>' +
+                  '<input class="form-input" type="text" id="admin-seller-id" placeholder="e.g. AKASH-001 or PRIYA-001" value="' + escapeHtml(lastEnteredSellerId) + '" required>' +
                 '</div>' +
                 '<div class="form-group">' +
-                  '<label class="form-label" for="admin-pin-input">' +
-                    (pinSet ? "Preview Admin Passcode" : "Create Preview Passcode (at least 6 characters — do not use a real password)") +
-                  '</label>' +
-                  '<input class="form-input" type="password" id="admin-pin-input" minlength="6" placeholder="e.g. demo1234" required>' +
+                  '<label class="form-label" for="admin-pin-input">Password / Preview Passcode</label>' +
+                  '<input class="form-input" type="password" id="admin-pin-input" minlength="6" placeholder="Enter your seller password" required>' +
                 '</div>' +
-                '<button type="submit" class="btn btn-primary btn-lg btn-block" id="admin-gate-submit">' +
-                  (pinSet ? "Open Admin Dashboard" : "Set Passcode & Open Admin") +
-                '</button>' +
+                '<button type="submit" class="btn btn-primary btn-lg btn-block" id="admin-gate-submit">Open My Dashboard</button>' +
               '</form>' +
-              '<p style="font-size: 0.82rem; color: var(--ink-muted); margin-top: 14px;">' +
-                'Only Akash Prabhu (Seller ID <strong>AKASH-001</strong>, Chennai, Tamil Nadu) manages this store. No secret passcode is stored inside GitHub.' +
-              '</p>' +
+              '<div class="info-box" style="margin-top: 18px; margin-bottom: 0;">' +
+                'New seller? <a href="sell.html" style="text-decoration: underline; font-weight: 700;">Create your free Seller ID on Sell Your Books →</a>' +
+              '</div>' +
             '</div>' +
           '</div>';
 
@@ -130,83 +174,116 @@
           e.preventDefault();
           const sellerId = document.getElementById("admin-seller-id").value;
           const pin = document.getElementById("admin-pin-input").value;
-          const res = pinSet ? unlockAdmin(sellerId, pin) : setupAdminPin(sellerId, pin);
+          lastEnteredSellerId = sellerId.trim().toUpperCase();
+
+          // Smooth first-visit setup path for store owner AKASH-001 (zero hardcoded secrets in GitHub)
+          if (lastEnteredSellerId === ADMIN_SELLER_ID && !isAdminPinSet()) {
+            if (pin && pin.length >= 6) {
+              const setupRes = setupAdminPin(ADMIN_SELLER_ID, pin);
+              if (setupRes.ok) {
+                gateError = "";
+                activeTab = "books";
+                renderDashboard(setupRes.seller);
+                return;
+              }
+              gateError = setupRes.message;
+              renderGate();
+              return;
+            }
+            gateMode = "owner-setup";
+            gateError = "First visit on this browser: set a 6+ character preview passcode for AKASH-001.";
+            renderGate();
+            return;
+          }
+
+          const res = signInSeller(sellerId, pin);
           if (!res.ok) {
+            if (res.needsOwnerSetup) {
+              gateMode = "owner-setup";
+            }
             gateError = res.message;
             renderGate();
             return;
           }
           gateError = "";
-          renderDashboard();
+          activeTab = "books";
+          renderDashboard(res.seller);
         });
       }
 
-      function renderBooksTab() {
-        const allBooks = getCatalogBooks({ includeHidden: true });
-        const rowsHtml = allBooks.map(function (book) {
-          const chips = [];
-          chips.push(book.isHidden
-            ? '<span class="status-chip is-hidden">Hidden</span>'
-            : '<span class="status-chip is-live">Visible</span>');
-          if (book.isCustom) chips.push('<span class="status-chip is-custom">Added by you</span>');
-          if (book.isEdited) chips.push('<span class="status-chip is-edited">Edited</span>');
+      function renderBooksTab(seller, myBooks) {
+        const rowsHtml = myBooks.length === 0
+          ? (
+              '<div class="empty-state">' +
+                '<h2>No books listed under ' + escapeHtml(seller.sellerId) + ' yet</h2>' +
+                '<p>Tap "+ Add New Book" to upload your first sample ebook. Only your books will appear here.</p>' +
+                '<button type="button" class="btn btn-primary" id="empty-add-book-btn">+ Add New Book</button>' +
+              '</div>'
+            )
+          : (
+              '<div class="admin-list">' + myBooks.map(function (book) {
+                const chips = [];
+                chips.push(book.isHidden
+                  ? '<span class="status-chip is-hidden">Hidden</span>'
+                  : '<span class="status-chip is-live">Visible</span>');
+                if (book.isCustom) chips.push('<span class="status-chip is-custom">Added by you</span>');
+                if (book.isEdited) chips.push('<span class="status-chip is-edited">Edited</span>');
 
-          const sellerInfo = book.seller.isNew
-            ? escapeHtml(book.seller.name) + " · <strong>" + escapeHtml(book.seller.sellerId) + "</strong> · " + escapeHtml(book.seller.city) + " (New seller)"
-            : escapeHtml(book.seller.name) + " · " + escapeHtml(book.seller.rating) + " ★ · " + escapeHtml(book.seller.city);
+                const sellerLine = escapeHtml(book.seller.name) + " · <strong>" + escapeHtml(book.seller.sellerId) + "</strong> · " + escapeHtml(book.seller.city) + (book.seller.isNew ? " (New seller)" : "");
 
-          return (
-            '<div class="admin-book-row' + (book.isHidden ? " is-hidden" : "") + '" data-book-id="' + escapeHtml(book.id) + '">' +
-              '<div class="admin-thumb">' +
-                '<img src="' + escapeHtml(book.cover) + '" alt="Cover for ' + escapeHtml(book.title) + '">' +
-              '</div>' +
-              '<div style="min-width: 0;">' +
-                '<div>' + chips.join("") + '</div>' +
-                '<div class="book-title" style="margin-bottom: 2px;">' + escapeHtml(book.title) + '</div>' +
-                '<p style="font-size: 0.84rem; color: var(--ink-secondary); margin-bottom: 4px;">' +
-                  'by ' + escapeHtml(book.author) + ' · ' + escapeHtml(book.category) + ' · ' + escapeHtml(shelfLabel(book.shelf)) +
-                '</p>' +
-                '<p style="font-size: 0.84rem; color: var(--ink-primary); margin-bottom: 3px;">' +
-                  '<strong>' + formatRupees(book.price) + '</strong> ' +
-                  '<span style="color: var(--ink-muted); text-decoration: line-through;">' + formatRupees(book.mrp) + '</span> ' +
-                  '<span style="color: var(--accent); font-weight: 700;">' + escapeHtml(book.discountPercent) + '% OFF</span> · ' +
-                  escapeHtml(book.pages) + ' pages · ' + escapeHtml(book.format) +
-                '</p>' +
-                '<p style="font-size: 0.78rem; color: var(--ink-muted);">Sold by: ' + sellerInfo + '</p>' +
-              '</div>' +
-              '<div class="admin-row-actions">' +
-                '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="btn btn-ghost btn-sm">View</a>' +
-                '<button type="button" class="btn btn-secondary btn-sm edit-book-btn" data-id="' + escapeHtml(book.id) + '">Edit</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm toggle-hide-btn" data-id="' + escapeHtml(book.id) + '" data-hidden="' + (book.isHidden ? "1" : "0") + '">' +
-                  (book.isHidden ? "Show" : "Hide") +
-                '</button>' +
-                (book.isCustom
-                  ? '<button type="button" class="btn btn-danger btn-sm delete-book-btn" data-id="' + escapeHtml(book.id) + '">Delete</button>'
-                  : (book.isEdited || book.isHidden
-                      ? '<button type="button" class="btn btn-ghost btn-sm reset-book-btn" data-id="' + escapeHtml(book.id) + '">Reset</button>'
-                      : '')
-                ) +
-              '</div>' +
-            '</div>'
-          );
-        }).join("");
+                return (
+                  '<div class="admin-book-row' + (book.isHidden ? " is-hidden" : "") + '" data-book-id="' + escapeHtml(book.id) + '">' +
+                    '<div class="admin-thumb">' +
+                      '<img src="' + escapeHtml(book.cover) + '" alt="Cover for ' + escapeHtml(book.title) + '">' +
+                    '</div>' +
+                    '<div style="min-width: 0;">' +
+                      '<div>' + chips.join("") + '</div>' +
+                      '<div class="book-title" style="margin-bottom: 2px;">' + escapeHtml(book.title) + '</div>' +
+                      '<p style="font-size: 0.84rem; color: var(--ink-secondary); margin-bottom: 4px;">' +
+                        'by ' + escapeHtml(book.author) + ' · ' + escapeHtml(book.category) + ' · ' + escapeHtml(shelfLabel(book.shelf)) +
+                      '</p>' +
+                      '<p style="font-size: 0.84rem; color: var(--ink-primary); margin-bottom: 3px;">' +
+                        '<strong>' + formatRupees(book.price) + '</strong> ' +
+                        '<span style="color: var(--ink-muted); text-decoration: line-through;">' + formatRupees(book.mrp) + '</span> ' +
+                        '<span style="color: var(--accent); font-weight: 700;">' + escapeHtml(book.discountPercent) + '% OFF</span> · ' +
+                        escapeHtml(book.pages) + ' pages · ' + escapeHtml(book.format) +
+                      '</p>' +
+                      '<p style="font-size: 0.78rem; color: var(--ink-muted);">Sold by: ' + sellerLine + '</p>' +
+                    '</div>' +
+                    '<div class="admin-row-actions">' +
+                      '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="btn btn-ghost btn-sm">View</a>' +
+                      '<button type="button" class="btn btn-secondary btn-sm edit-book-btn" data-id="' + escapeHtml(book.id) + '">Edit</button>' +
+                      '<button type="button" class="btn btn-secondary btn-sm toggle-hide-btn" data-id="' + escapeHtml(book.id) + '" data-hidden="' + (book.isHidden ? "1" : "0") + '">' +
+                        (book.isHidden ? "Show" : "Hide") +
+                      '</button>' +
+                      (book.isCustom
+                        ? '<button type="button" class="btn btn-danger btn-sm delete-book-btn" data-id="' + escapeHtml(book.id) + '">Delete</button>'
+                        : (book.isEdited || book.isHidden
+                            ? '<button type="button" class="btn btn-ghost btn-sm reset-book-btn" data-id="' + escapeHtml(book.id) + '">Reset</button>'
+                            : '')
+                      ) +
+                    '</div>' +
+                  '</div>'
+                );
+              }).join("") + '</div>'
+            );
 
         return (
           '<div class="section-header" style="margin-bottom: 14px;">' +
             '<div>' +
-              '<h2 class="section-title" style="font-size: 1.3rem;">Manage Books</h2>' +
-              '<p class="section-desc">Edit prices, switch shelves, hide books temporarily, or add new sample books. Changes appear immediately on the store.</p>' +
+              '<h2 class="section-title" style="font-size: 1.3rem;">My Books (' + escapeHtml(seller.sellerId) + ')</h2>' +
+              '<p class="section-desc">Only books listed under your Seller ID appear here. Changes show live on the store.</p>' +
             '</div>' +
             '<div class="admin-actions-row">' +
               '<button type="button" class="btn btn-primary btn-sm" id="jump-add-book-btn">+ Add New Book</button>' +
-              '<button type="button" class="btn btn-ghost btn-sm" id="reset-all-catalog-btn">Reset to 12 Defaults</button>' +
+              (seller.isOwner ? '<button type="button" class="btn btn-ghost btn-sm" id="reset-all-catalog-btn">Reset My Changes</button>' : '') +
             '</div>' +
           '</div>' +
-          '<div class="admin-list">' + rowsHtml + '</div>'
+          rowsHtml
         );
       }
 
-      function renderAddBookTab() {
+      function renderAddBookTab(seller) {
         const coverPickerHtml = COVER_OPTIONS.map(function (src, idx) {
           return (
             '<button type="button" class="cover-option' + (idx === 0 ? " is-selected" : "") + '" data-cover="' + escapeHtml(src) + '" aria-label="Pick cover ' + (idx + 1) + '">' +
@@ -225,9 +302,9 @@
 
         return (
           '<div class="panel" style="max-width: 760px;">' +
-            '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Add a Sample E-Book</h2>' +
-            '<p class="section-desc" style="margin-bottom: 18px;">Use invented sample books only. Saved books appear right away on the Home page in this browser.</p>' +
-            (formMsg ? '<div class="form-message ' + (formMsg.type === "error" ? "is-error" : "is-success") + '" role="alert">' + escapeHtml(formMsg.text) + '</div>' : '') +
+            '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Add Your Sample E-Book</h2>' +
+            '<p class="section-desc" style="margin-bottom: 18px;">This book will automatically show: <strong>Sold by ' + escapeHtml(seller.name) + ' · Seller ID: ' + escapeHtml(seller.sellerId) + ' · ' + escapeHtml(seller.city) + ' · New seller</strong>.</p>' +
+            '<div id="add-form-error"></div>' +
             '<form id="add-book-form" novalidate>' +
               '<div class="form-grid-2">' +
                 '<div class="form-group">' +
@@ -235,7 +312,7 @@
                   '<input class="form-input" type="text" id="add-title" placeholder="e.g. Evening Chai Stories" required>' +
                 '</div>' +
                 '<div class="form-group">' +
-                  '<label class="form-label" for="add-author">Author Name (invented)</label>' +
+                  '<label class="form-label" for="add-author">Author Name</label>' +
                   '<input class="form-input" type="text" id="add-author" placeholder="e.g. Ananya Iyer" required>' +
                 '</div>' +
               '</div>' +
@@ -272,32 +349,13 @@
                 '</div>' +
               '</div>' +
               '<p id="add-discount-preview" style="font-size: 0.86rem; font-weight: 700; color: var(--forest); margin: -6px 0 16px;">Discount preview: 38% OFF</p>' +
-              '<div class="form-grid-2">' +
-                '<div class="form-group">' +
-                  '<label class="form-label" for="add-language">Language</label>' +
-                  '<input class="form-input" type="text" id="add-language" value="English">' +
-                '</div>' +
-                '<div class="form-group">' +
-                  '<label class="form-label" for="add-seller-mode">Seller</label>' +
-                  '<select class="form-select" id="add-seller-mode">' +
-                    '<option value="akash">Akash Prabhu (AKASH-001 · Chennai, TN)</option>' +
-                    '<option value="other">Another sample seller</option>' +
-                  '</select>' +
-                '</div>' +
-              '</div>' +
-              '<div class="form-grid-2" id="other-seller-fields" hidden>' +
-                '<div class="form-group">' +
-                  '<label class="form-label" for="add-seller-name">Seller Name (invented)</label>' +
-                  '<input class="form-input" type="text" id="add-seller-name" placeholder="e.g. Marina Page House">' +
-                '</div>' +
-                '<div class="form-group">' +
-                  '<label class="form-label" for="add-seller-city">City in India</label>' +
-                  '<input class="form-input" type="text" id="add-seller-city" placeholder="e.g. Madurai, Tamil Nadu">' +
-                '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="add-language">Language</label>' +
+                '<input class="form-input" type="text" id="add-language" value="English">' +
               '</div>' +
               '<div class="form-group">' +
                 '<label class="form-label" for="add-description">Short Description</label>' +
-                '<textarea class="form-textarea" id="add-description" placeholder="Write 2–3 friendly sentences telling readers what this sample ebook is about." required></textarea>' +
+                '<textarea class="form-textarea" id="add-description" placeholder="Write 2–3 friendly sentences telling readers what this ebook is about." required></textarea>' +
               '</div>' +
               '<div class="form-group">' +
                 '<label class="form-label">Choose a Sample Cover Illustration</label>' +
@@ -308,38 +366,32 @@
                 '<label class="form-label" for="add-sample1">Sample Page 1 (optional)</label>' +
                 '<textarea class="form-textarea" id="add-sample1" style="min-height: 68px;" placeholder="Leave blank to use friendly sample preview text."></textarea>' +
               '</div>' +
-              '<button type="submit" class="btn btn-primary btn-lg" id="add-book-submit">Save Sample Book</button>' +
+              '<label class="checklist-item" style="margin-bottom: 18px;">' +
+                '<input type="checkbox" id="add-owns-rights" required>' +
+                '<span style="font-size: 0.88rem; color: var(--ink-secondary); line-height: 1.45;">' +
+                  'I confirm I own this book or have written permission from the owner to sell it on Medhira.' +
+                '</span>' +
+              '</label>' +
+              '<button type="submit" class="btn btn-primary btn-lg" id="add-book-submit">Save Book Under ' + escapeHtml(seller.sellerId) + '</button>' +
             '</form>' +
           '</div>'
         );
       }
 
-      function renderOrdersTab() {
-        const orders = getOrders();
-        const messages = getContactMessages();
-
+      function renderOrdersTab(seller, myOrders) {
         let ordersHtml = "";
-        if (orders.length === 0) {
+        if (myOrders.length === 0) {
           ordersHtml =
             '<div class="empty-state" style="margin-bottom: 24px;">' +
-              '<h2>No sample orders yet</h2>' +
-              '<p>Try buying a book through the demo checkout to see how orders appear here.</p>' +
+              '<h2>No sample orders for ' + escapeHtml(seller.sellerId) + ' yet</h2>' +
+              '<p>When a reader checks out one of your books, only your items and demo sales will appear here.</p>' +
               '<a href="index.html" class="btn btn-primary">Go to Store</a>' +
             '</div>';
         } else {
-          ordersHtml = '<div class="admin-list" style="margin-bottom: 28px;">' + orders.map(function (order) {
+          ordersHtml = '<div class="admin-list" style="margin-bottom: 28px;">' + myOrders.map(function (order) {
             const dateLabel = order.purchasedAt
               ? new Date(order.purchasedAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
               : "Just now";
-            const items = Array.isArray(order.items) && order.items.length > 0
-              ? order.items
-              : (order.bookIds || []).map(function (id) {
-                  const found = getBookById(id);
-                  return { title: found ? found.title : id, price: found ? found.price : 0 };
-                });
-            const computedTotal = typeof order.totalAmount === "number"
-              ? order.totalAmount
-              : items.reduce(function (sum, it) { return sum + (Number(it.price) || 0); }, 0);
 
             return (
               '<div class="order-card">' +
@@ -349,50 +401,62 @@
                     '<h3 class="book-title" style="margin-top: 6px;">Order ' + escapeHtml(order.orderId) + '</h3>' +
                   '</div>' +
                   '<div style="text-align: right;">' +
-                    '<div class="price-selling">' + formatRupees(computedTotal) + '</div>' +
-                    '<div style="font-size: 0.78rem; color: var(--ink-muted);">' + escapeHtml(dateLabel) + '</div>' +
+                    '<div class="price-selling" style="color: var(--accent);">' + formatRupees(order.sellerEarnings) + '</div>' +
+                    '<div style="font-size: 0.78rem; color: var(--ink-muted);">Your earnings (80%) · ' + escapeHtml(dateLabel) + '</div>' +
                   '</div>' +
                 '</div>' +
-                '<div class="order-meta">' +
+                '<div class="commission-mini-grid">' +
+                  '<div><span class="stat-label">Sale Price</span><div><strong>' + formatRupees(order.totalAmount) + '</strong></div></div>' +
+                  '<div><span class="stat-label">Medhira Cut (20%)</span><div style="color: var(--forest);"><strong>' + formatRupees(order.commissionAmount) + '</strong></div></div>' +
+                  '<div><span class="stat-label">Your Earnings (80%)</span><div style="color: var(--accent);"><strong>' + formatRupees(order.sellerEarnings) + '</strong></div></div>' +
+                '</div>' +
+                '<div class="order-meta" style="margin-top: 10px;">' +
                   '<div><strong>Buyer:</strong> ' + escapeHtml(order.buyerName || "Reader") + ' (' + escapeHtml(order.buyerEmail || "no email") + ')</div>' +
                   '<div><strong>Address:</strong> ' + escapeHtml(order.buyerAddress || "—") + '</div>' +
-                  '<div><strong>Books:</strong> ' + items.map(function (it) { return escapeHtml(it.title) + " (" + formatRupees(it.price) + ")"; }).join(", ") + '</div>' +
+                  '<div><strong>Your books in this order:</strong> ' + order.items.map(function (it) { return escapeHtml(it.title) + " (Sale " + formatRupees(it.price) + " · Cut " + formatRupees(it.commission) + " · You get " + formatRupees(it.sellerEarnings) + ")"; }).join(", ") + '</div>' +
                 '</div>' +
               '</div>'
             );
           }).join("") + '</div>';
         }
 
-        const msgSectionHtml =
-          '<h2 class="section-title" style="font-size: 1.25rem; margin-bottom: 10px;">Help Page Messages (Browser Demo)</h2>' +
-          (messages.length === 0
-            ? '<p class="section-desc">No demo contact messages submitted from the Help page yet.</p>'
-            : '<div class="admin-list">' + messages.map(function (m) {
-                return (
-                  '<div class="order-card">' +
-                    '<div class="order-card-top">' +
-                      '<strong>' + escapeHtml(m.topic) + ' — ' + escapeHtml(m.name) + '</strong>' +
-                      '<span style="font-size: 0.78rem; color: var(--ink-muted);">' + escapeHtml(m.id) + '</span>' +
-                    '</div>' +
-                    '<div class="order-meta">' +
-                      '<div><strong>From:</strong> ' + escapeHtml(m.email) + '</div>' +
-                      '<div style="margin-top: 4px;">' + escapeHtml(m.body) + '</div>' +
-                    '</div>' +
-                  '</div>'
-                );
-              }).join("") + '</div>'
-          );
+        let ownerMessagesHtml = "";
+        if (seller.isOwner) {
+          const messages = getContactMessages();
+          ownerMessagesHtml =
+            '<h2 class="section-title" style="font-size: 1.25rem; margin-bottom: 10px;">Store Help Messages (Owner Only)</h2>' +
+            (messages.length === 0
+              ? '<p class="section-desc">No demo contact messages submitted from the Help page yet.</p>'
+              : '<div class="admin-list">' + messages.map(function (m) {
+                  return (
+                    '<div class="order-card">' +
+                      '<div class="order-card-top">' +
+                        '<strong>' + escapeHtml(m.topic) + ' — ' + escapeHtml(m.name) + '</strong>' +
+                        '<span style="font-size: 0.78rem; color: var(--ink-muted);">' + escapeHtml(m.id) + '</span>' +
+                      '</div>' +
+                      '<div class="order-meta">' +
+                        '<div><strong>From:</strong> ' + escapeHtml(m.email) + '</div>' +
+                        '<div style="margin-top: 4px;">' + escapeHtml(m.body) + '</div>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join("") + '</div>'
+            );
+        }
 
         return (
-          '<h2 class="section-title" style="font-size: 1.3rem; margin-bottom: 12px;">Sample Orders</h2>' +
+          '<h2 class="section-title" style="font-size: 1.3rem; margin-bottom: 12px;">My Sample Orders (' + escapeHtml(seller.sellerId) + ')</h2>' +
           ordersHtml +
-          msgSectionHtml
+          ownerMessagesHtml
         );
       }
 
-      function openEditModal(bookId) {
+      function openEditModal(seller, bookId) {
         const book = getBookById(bookId);
-        if (!book) return;
+        if (!book || !canSellerManageBook(seller.sellerId, book)) {
+          showToast("You can only edit books belonging to your own Seller ID.");
+          return;
+        }
 
         const catOpts = STORE_CATEGORIES.map(function (c) {
           return '<option value="' + escapeHtml(c.id) + '"' + (c.id === book.category ? " selected" : "") + '>' + escapeHtml(c.label) + '</option>';
@@ -474,14 +538,14 @@
             pages: document.getElementById("ed-pages").value,
             language: document.getElementById("ed-language").value,
             description: document.getElementById("ed-description").value
-          });
+          }, seller.sellerId);
           if (!res.ok) {
             document.getElementById("edit-form-error").innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(res.message) + '</div>';
             return;
           }
           closeEditModal();
           showToast("Book updated in this browser!");
-          renderDashboard();
+          renderDashboard(seller);
         });
 
         editModal.classList.add("is-open");
@@ -493,61 +557,67 @@
         document.body.style.overflow = "";
       }
 
-      function renderDashboard() {
+      function renderDashboard(seller) {
+        dashEyebrow.textContent = "Seller ID: " + seller.sellerId + " · " + seller.city;
+        dashTitle.textContent = seller.name + "'s Dashboard";
+        dashSubtitle.textContent = "Showing only books, sample orders, and demo sales belonging to " + seller.sellerId + ".";
+
         topActions.innerHTML =
-          '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>' +
+          (seller.isOwner ? '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>' : '') +
+          '<a href="sell.html" class="btn btn-secondary btn-sm">Sell Page</a>' +
           '<a href="index.html" class="btn btn-secondary btn-sm">View Store</a>' +
-          '<button type="button" class="btn btn-ghost btn-sm" id="lock-admin-btn">Lock Admin</button>';
+          '<button type="button" class="btn btn-ghost btn-sm" id="lock-admin-btn">Sign Out</button>';
 
         document.getElementById("lock-admin-btn").addEventListener("click", function () {
           lockAdmin();
           gateError = "";
+          gateMode = "signin";
           renderGate();
         });
 
-        const allBooks = getCatalogBooks({ includeHidden: true });
-        const liveBooks = allBooks.filter(function (b) { return !b.isHidden; });
-        const orders = getOrders();
-        const totalSampleSales = orders.reduce(function (sum, o) {
-          if (typeof o.totalAmount === "number") return sum + o.totalAmount;
-          return sum + (o.bookIds || []).reduce(function (s, id) {
-            const b = getBookById(id);
-            return s + (b ? b.price : 0);
-          }, 0);
-        }, 0);
+        const myBooks = getBooksForSeller(seller.sellerId, { includeHidden: true });
+        const liveBooks = myBooks.filter(function (b) { return !b.isHidden; });
+        const myOrders = getOrdersForSeller(seller.sellerId);
+        const totalDemoSales = myOrders.reduce(function (sum, o) { return sum + (Number(o.totalAmount) || 0); }, 0);
+        const totalCommission = myOrders.reduce(function (sum, o) { return sum + (Number(o.commissionAmount) || 0); }, 0);
+        const totalEarnings = myOrders.reduce(function (sum, o) { return sum + (Number(o.sellerEarnings) || 0); }, 0);
 
         const tabContent = activeTab === "add"
-          ? renderAddBookTab()
-          : (activeTab === "orders" ? renderOrdersTab() : renderBooksTab());
+          ? renderAddBookTab(seller)
+          : (activeTab === "orders" ? renderOrdersTab(seller, myOrders) : renderBooksTab(seller, myBooks));
 
         root.innerHTML =
           '<div class="stats-grid">' +
-            '<div class="stat-card"><div class="stat-label">Total Books</div><div class="stat-value">' + allBooks.length + '</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Visible on Store</div><div class="stat-value">' + liveBooks.length + '</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Sample Orders</div><div class="stat-value">' + orders.length + '</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Demo Sales (₹0 real)</div><div class="stat-value">' + formatRupees(totalSampleSales) + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">My Books</div><div class="stat-value">' + myBooks.length + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">My Sample Orders</div><div class="stat-value">' + myOrders.length + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">My Sales · 20% Cut</div><div class="stat-value" style="font-size: 1.25rem;">' + formatRupees(totalDemoSales) + ' <span style="font-size: 0.88rem; color: var(--forest); font-weight: 700;">(−' + formatRupees(totalCommission) + ')</span></div></div>' +
+            '<div class="stat-card"><div class="stat-label">My Earnings (80%)</div><div class="stat-value" style="color: var(--accent);">' + formatRupees(totalEarnings) + '</div></div>' +
+          '</div>' +
+          '<div class="info-box" style="margin-bottom: 18px;">' +
+            '<strong>Commission preview (no real money yet):</strong> Medhira keeps <strong>20%</strong> of each sale price and you keep <strong>80%</strong> ' +
+            '(e.g., ₹299 book → Medhira keeps <strong>₹60</strong>, you earn <strong>₹239</strong>).' +
           '</div>' +
           '<div class="tabs-row" role="tablist">' +
-            '<button type="button" role="tab" class="tab-btn' + (activeTab === "books" ? " is-active" : "") + '" id="tab-admin-books">Manage Books (' + allBooks.length + ')</button>' +
+            '<button type="button" role="tab" class="tab-btn' + (activeTab === "books" ? " is-active" : "") + '" id="tab-admin-books">My Books (' + myBooks.length + ')</button>' +
             '<button type="button" role="tab" class="tab-btn' + (activeTab === "add" ? " is-active" : "") + '" id="tab-admin-add">Add Book</button>' +
-            '<button type="button" role="tab" class="tab-btn' + (activeTab === "orders" ? " is-active" : "") + '" id="tab-admin-orders">Sample Orders (' + orders.length + ')</button>' +
+            '<button type="button" role="tab" class="tab-btn' + (activeTab === "orders" ? " is-active" : "") + '" id="tab-admin-orders">My Sample Orders (' + myOrders.length + ')</button>' +
           '</div>' +
           tabContent;
 
         document.getElementById("tab-admin-books").addEventListener("click", function () {
           activeTab = "books";
           formMsg = null;
-          renderDashboard();
+          renderDashboard(seller);
         });
         document.getElementById("tab-admin-add").addEventListener("click", function () {
           activeTab = "add";
           formMsg = null;
-          renderDashboard();
+          renderDashboard(seller);
         });
         document.getElementById("tab-admin-orders").addEventListener("click", function () {
           activeTab = "orders";
           formMsg = null;
-          renderDashboard();
+          renderDashboard(seller);
         });
 
         const jumpAdd = document.getElementById("jump-add-book-btn");
@@ -555,27 +625,35 @@
           jumpAdd.addEventListener("click", function () {
             activeTab = "add";
             formMsg = null;
-            renderDashboard();
+            renderDashboard(seller);
+          });
+        }
+        const emptyAdd = document.getElementById("empty-add-book-btn");
+        if (emptyAdd) {
+          emptyAdd.addEventListener("click", function () {
+            activeTab = "add";
+            formMsg = null;
+            renderDashboard(seller);
           });
         }
 
         const resetAllBtn = document.getElementById("reset-all-catalog-btn");
         if (resetAllBtn) {
           resetAllBtn.addEventListener("click", function () {
-            if (!window.confirm("Reset the catalog back to the 12 original invented books?")) return;
-            const res = resetAllCatalogChanges();
+            if (!window.confirm("Reset only your own books (" + seller.sellerId + ") back to default?")) return;
+            const res = resetSellerCatalogChanges(seller.sellerId);
             if (!res.ok) {
               showToast(res.message);
               return;
             }
-            showToast("Catalog reset to the 12 default books.");
-            renderDashboard();
+            showToast("Reset your catalog changes.");
+            renderDashboard(seller);
           });
         }
 
         root.querySelectorAll(".edit-book-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            openEditModal(btn.getAttribute("data-id"));
+            openEditModal(seller, btn.getAttribute("data-id"));
           });
         });
 
@@ -583,38 +661,38 @@
           btn.addEventListener("click", function () {
             const id = btn.getAttribute("data-id");
             const currentlyHidden = btn.getAttribute("data-hidden") === "1";
-            const res = setBookHidden(id, !currentlyHidden);
+            const res = setBookHidden(id, !currentlyHidden, seller.sellerId);
             if (!res.ok) {
               showToast(res.message);
               return;
             }
             showToast(currentlyHidden ? "Book is now visible on the store." : "Book hidden from the store.");
-            renderDashboard();
+            renderDashboard(seller);
           });
         });
 
         root.querySelectorAll(".reset-book-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            const res = resetBookOverride(btn.getAttribute("data-id"));
+            const res = resetBookOverride(btn.getAttribute("data-id"), seller.sellerId);
             if (!res.ok) {
               showToast(res.message);
               return;
             }
             showToast("Book restored to original sample details.");
-            renderDashboard();
+            renderDashboard(seller);
           });
         });
 
         root.querySelectorAll(".delete-book-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            if (!window.confirm("Delete this added sample book?")) return;
-            const res = deleteCustomBook(btn.getAttribute("data-id"));
+            if (!window.confirm("Delete this book from your dashboard?")) return;
+            const res = deleteCustomBook(btn.getAttribute("data-id"), seller.sellerId);
             if (!res.ok) {
               showToast(res.message);
               return;
             }
-            showToast("Deleted sample book.");
-            renderDashboard();
+            showToast("Deleted book.");
+            renderDashboard(seller);
           });
         });
 
@@ -623,8 +701,6 @@
           const mrpInput = document.getElementById("add-mrp");
           const priceInput = document.getElementById("add-price");
           const discPreview = document.getElementById("add-discount-preview");
-          const sellerMode = document.getElementById("add-seller-mode");
-          const otherSellerFields = document.getElementById("other-seller-fields");
           const coverHidden = document.getElementById("add-cover");
 
           function updateDiscountText() {
@@ -640,10 +716,6 @@
           }
           mrpInput.addEventListener("input", updateDiscountText);
           priceInput.addEventListener("input", updateDiscountText);
-
-          sellerMode.addEventListener("change", function () {
-            otherSellerFields.hidden = sellerMode.value !== "other";
-          });
 
           root.querySelectorAll(".cover-option").forEach(function (btn) {
             btn.addEventListener("click", function () {
@@ -665,22 +737,23 @@
               price: priceInput.value,
               pages: document.getElementById("add-pages").value,
               language: document.getElementById("add-language").value,
-              sellerMode: sellerMode.value,
-              sellerName: document.getElementById("add-seller-name").value,
-              sellerCity: document.getElementById("add-seller-city").value,
               description: document.getElementById("add-description").value,
               cover: coverHidden.value,
-              sample1: document.getElementById("add-sample1").value
-            });
+              sample1: document.getElementById("add-sample1").value,
+              ownsRights: document.getElementById("add-owns-rights").checked
+            }, seller);
             if (!res.ok) {
-              formMsg = { type: "error", text: res.message };
-              renderDashboard();
+              const errBox = document.getElementById("add-form-error");
+              if (errBox) {
+                errBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(res.message) + '</div>';
+                errBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }
               return;
             }
             formMsg = null;
             activeTab = "books";
-            showToast('Added "' + res.book.title + '" to the store!');
-            renderDashboard();
+            showToast('Added "' + res.book.title + '" under ' + seller.sellerId + '!');
+            renderDashboard(seller);
           });
         }
       }
@@ -695,8 +768,9 @@
         }
       });
 
-      if (isAdminUnlocked()) {
-        renderDashboard();
+      const activeSeller = getActiveSeller();
+      if (activeSeller) {
+        renderDashboard(activeSeller);
       } else {
         renderGate();
       }
