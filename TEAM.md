@@ -52,6 +52,8 @@ Rules for Antigravity:
 - Live re-test on 26 Dec 2026 after PRs #15-17 passed except one bug: the public book page hands out the full uploaded PDF, not just 3 sample pages — the sample viewer stops at page 3, but the \"Open PDF Preview\" link and iframe point at the full PDF file. Now in Issue #18: https://github.com/aakash37235-ux/E-Book/issues/18 (also includes the help.html count copy bug). Owner dashboard was not tested in that re-test because the AKASH-001 passcode in that test browser is unknown.
 - Antigravity update checked 26 Dec 2026 at 11:05 IST: no new Antigravity update yet on Issue #18. No open pull requests, no new comments on Issue #18, and no new issues or commits on main since Issue #18 was created at 11:04 IST. Issue #18 is still the only open issue.
 
+- Live test finished on 26 Dec 2026 in a fresh cloud browser at 1920px — owner dashboard verified as AKASH-001 with correct totals after a ₹299 demo sale (revenue ₹299, Medhira ₹60, sellers ₹239). New issue for the Delete-confirm bug and stale footer count: Issue #20: https://github.com/aakash37235-ux/E-Book/issues/20
+
 ## The loop, every time
 
 1. Pick one small task, for example \"book page\" or \"checkout\". One task at a time.
