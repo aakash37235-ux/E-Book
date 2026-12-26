@@ -43,6 +43,7 @@ Rules for Antigravity:
 - PRs #7, #10 and #11 merged in order on 26 Dec 2026, and Issues #6, #8 and #9 closed as completed. PR #7, merge commit bb1978ec024014e197889e7cdf9e99cd47d8680c — live home hero book count and checkout confirmation surviving a reload. PR #10, merge commit 2896a35adf214bbd989190cb0846aea8fec467a8 — seller self sign-up with automatic unique Seller IDs and per-seller dashboard, 20% commission. PR #11, merge commit 0a9bf522c386b234c7c9f250a6e4ea99ebcb5769 — owner dashboard for Akash Prabhu AKASH-001 with total revenue, Medhira 20% commission, paid to sellers, seller count, buyer count, book count and order count. Note: PR #11's base was retargeted from feature/seller-signup-dashboard to main before merging. Medhira now has live hero count, checkout confirmation on reload, seller self sign-up with per-seller dashboard, 20% commission, and owner dashboard for Akash Prabhu AKASH-001.
 - Akash asked on 26 Dec 2026 for sellers to be able to upload their own book cover and book PDF when they add a book from their seller dashboard; assigned to Antigravity in Issue #12: https://github.com/aakash37235-ux/E-Book/issues/12
 - Akash asked on 26 Dec 2026 for a change passcode button in Admin; assigned to Antigravity in Issue #13: https://github.com/aakash37235-ux/E-Book/issues/13
+- Forgot-password reset is email only (reset link + OTP by email), no SMS, because SMS costs money. (26 Dec 2026, Issue #14.)
 
 ## The loop, every time
 
