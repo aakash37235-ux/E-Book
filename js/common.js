@@ -290,3 +290,31 @@ function showConfirmDialog(options) {
     okBtn.focus();
   });
 }
+
+/* ---------- Temporary Christmas Effects Switch (Issue #22) ---------- */
+/* Set to false (and optionally delete css/christmas.css, js/christmas.js,
+   and js/vendor/gsap.min.js) to remove Christmas effects after the holidays. */
+const ENABLE_CHRISTMAS_EFFECTS = true;
+
+(function loadChristmasEffects() {
+  if (!ENABLE_CHRISTMAS_EFFECTS || !document.head || !document.body) return;
+
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "css/christmas.css";
+  document.head.appendChild(link);
+
+  function loadChristmasScript() {
+    const script = document.createElement("script");
+    script.src = "js/christmas.js";
+    script.defer = true;
+    document.body.appendChild(script);
+  }
+
+  const gsapScript = document.createElement("script");
+  gsapScript.src = "js/vendor/gsap.min.js";
+  gsapScript.defer = true;
+  gsapScript.onload = loadChristmasScript;
+  gsapScript.onerror = loadChristmasScript; // Safe CSS fallback if GSAP fails
+  document.body.appendChild(gsapScript);
+})();
