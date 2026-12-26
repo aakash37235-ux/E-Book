@@ -1178,9 +1178,15 @@
             const id = btn.getAttribute("data-id");
             const book = myBooks.find(function (b) { return b.id === id; });
             const label = book ? '"' + book.title + '"' : "this book";
+            // Akash's rule (Issue #30): buyers who already bought this book
+            // keep it in their library and can still read it, so its
+            // uploaded cover and PDF must stay in this browser while anyone
+            // owns it. Only delete the files when nobody owns the book.
+            const hasOwners = bookHasOwners(id);
             const confirmed = await showConfirmDialog({
               title: "Delete book?",
-              message: "Delete " + label + " from your dashboard? Any uploaded cover or PDF for it will also be removed from this browser.",
+              message: "Delete " + label + " from your dashboard? Buyers who already bought it will keep it in their library and can still read it." +
+                (hasOwners ? "" : " Nobody owns it yet, so any uploaded cover or PDF for it will also be removed from this browser."),
               confirmLabel: "Delete",
               cancelLabel: "Cancel",
               danger: true
@@ -1191,7 +1197,9 @@
               showToast(res.message);
               return;
             }
-            deleteUploadedBookFiles(id);
+            if (!hasOwners) {
+              deleteUploadedBookFiles(id);
+            }
             showToast("Deleted book.");
             renderSiteFooter();
             renderDashboard(seller);
