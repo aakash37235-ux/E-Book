@@ -1178,6 +1178,9 @@ p {
   margin-bottom: 20px;
   border-bottom: 1px solid var(--border);
   padding-bottom: 12px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tab-btn {
@@ -1187,6 +1190,8 @@ p {
   background: transparent;
   font-weight: 700;
   color: var(--ink-secondary);
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .tab-btn.is-active {
@@ -1758,6 +1763,18 @@ p {
 .store-section,
 .sample-section {
   scroll-margin-top: 96px;
+}
+
+/* On small screens the sticky header is taller (two rows + preview strip),
+   so dashboard scroll targets need a bigger offset or they land tucked
+   under the header (Issue #27). */
+@media (max-width: 600px) {
+  #change-passcode-panel,
+  #add-form-error,
+  .tabs-row,
+  .page-header {
+    scroll-margin-top: 160px;
+  }
 }
 
 @media (max-width: 380px) {

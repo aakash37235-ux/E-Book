@@ -181,9 +181,15 @@ body.is-christmas-off .christmas-banner-copy {
 
   .christmas-toggle-btn.is-floating {
     right: 8px;
-    bottom: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     padding: 5px 10px;
     font-size: 0.72rem;
+  }
+
+  /* Reserve space below the footer so the fixed Snow pill never covers
+     footer text on checkout, cart, and help pages (Issue #27). */
+  .site-footer {
+    padding-bottom: 56px;
   }
 }
 
