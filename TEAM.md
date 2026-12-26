@@ -38,6 +38,7 @@ Rules for Antigravity:
 - Medhira is live on Vercel at https://e-book-one-sigma.vercel.app/ (free Hobby team pushover, private repo, no payment). Full live test on 26 Dec 2026 passed with no blocking bug across home, book, sign-up, Buy, cart, fake checkout, My Library, Read, Admin, Help and Go-Live Checklist. Minor issues are in Issue #6. Test limit: viewport stayed at 540px, so true wide desktop layout and exact 390px mobile layout were not verified separately, and console errors were not checked.
 - Akash approved Stage 2 seller self sign-up on 26 Dec 2026 — sellers can create their own seller ID and upload their own books. Assigned to Antigravity in Issue #8: https://github.com/aakash37235-ux/E-Book/issues/8
 - Commission decided on 26 Dec 2026 — Medhira takes 20% of each sale price, seller keeps 80%; seller dashboard shows sale price, Medhira's cut and seller earnings. Example: a ₹299 book — Medhira keeps ₹60, seller gets ₹239. Display and tracking only in the preview, no real money yet.
+- Akash asked for his own owner dashboard on 26 Dec 2026 to check revenue, seller count and buyer count; assigned to Antigravity in Issue #9: https://github.com/aakash37235-ux/E-Book/issues/9
 
 ## The loop, every time
 
