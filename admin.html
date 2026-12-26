@@ -567,6 +567,7 @@
           (seller.isOwner ? '<a href="go-live.html" class="btn btn-secondary btn-sm">Go-Live Checklist</a>' : '') +
           '<a href="sell.html" class="btn btn-secondary btn-sm">Sell Page</a>' +
           '<a href="index.html" class="btn btn-secondary btn-sm">View Store</a>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="change-passcode-btn">Change passcode</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" id="lock-admin-btn">Sign Out</button>';
 
         document.getElementById("lock-admin-btn").addEventListener("click", function () {
@@ -574,6 +575,22 @@
           gateError = "";
           gateMode = "signin";
           renderGate();
+        });
+
+        document.getElementById("change-passcode-btn").addEventListener("click", function () {
+          const panel = document.getElementById("change-passcode-panel");
+          if (!panel) return;
+          const isOpening = panel.hidden;
+          panel.hidden = !isOpening;
+          const errBox = document.getElementById("cp-form-error");
+          if (errBox) errBox.innerHTML = "";
+          if (isOpening) {
+            const form = document.getElementById("change-passcode-form");
+            if (form) form.reset();
+            const firstInput = document.getElementById("cp-current");
+            if (firstInput) firstInput.focus();
+            panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
         });
 
         const myBooks = getBooksForSeller(seller.sellerId, { includeHidden: true });
@@ -588,6 +605,35 @@
           : (activeTab === "orders" ? renderOrdersTab(seller, myOrders) : renderBooksTab(seller, myBooks));
 
         root.innerHTML =
+          '<section class="panel" id="change-passcode-panel" hidden style="margin-bottom: 20px; border-color: var(--accent-soft, #e6cbbd);">' +
+            '<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">' +
+              '<div>' +
+                '<h2 class="section-title" style="font-size: 1.2rem; margin-bottom: 4px;">Change Passcode for ' + escapeHtml(seller.sellerId) + '</h2>' +
+                '<p class="section-desc" style="margin: 0;">Saved inside this browser only (preview). Never sent to GitHub or any server, and never shown on this page.</p>' +
+              '</div>' +
+              '<button type="button" class="btn btn-ghost btn-sm" id="cp-close-btn">Close</button>' +
+            '</div>' +
+            '<div id="cp-form-error"></div>' +
+            '<form id="change-passcode-form" novalidate style="max-width: 480px;">' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="cp-current">Current passcode</label>' +
+                '<input class="form-input" type="password" id="cp-current" autocomplete="current-password" placeholder="Enter your current passcode" required>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="cp-new">New passcode (at least 6 characters)</label>' +
+                '<input class="form-input" type="password" id="cp-new" autocomplete="new-password" minlength="6" placeholder="Choose a new 6+ character passcode" required>' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label" for="cp-confirm">Confirm new passcode</label>' +
+                '<input class="form-input" type="password" id="cp-confirm" autocomplete="new-password" minlength="6" placeholder="Type the new passcode again" required>' +
+              '</div>' +
+              '<div style="display: flex; gap: 10px; flex-wrap: wrap;">' +
+                '<button type="submit" class="btn btn-primary" id="cp-submit-btn">Save New Passcode</button>' +
+                '<button type="button" class="btn btn-secondary" id="cp-cancel-btn">Cancel</button>' +
+              '</div>' +
+            '</form>' +
+          '</section>' +
+          '<div id="cp-success-banner"></div>' +
           '<div class="stats-grid">' +
             '<div class="stat-card"><div class="stat-label">My Books</div><div class="stat-value">' + myBooks.length + '</div></div>' +
             '<div class="stat-card"><div class="stat-label">My Sample Orders</div><div class="stat-value">' + myOrders.length + '</div></div>' +
@@ -604,6 +650,38 @@
             '<button type="button" role="tab" class="tab-btn' + (activeTab === "orders" ? " is-active" : "") + '" id="tab-admin-orders">My Sample Orders (' + myOrders.length + ')</button>' +
           '</div>' +
           tabContent;
+
+        const cpPanel = document.getElementById("change-passcode-panel");
+        const cpForm = document.getElementById("change-passcode-form");
+        const cpErrBox = document.getElementById("cp-form-error");
+        const cpSuccessBanner = document.getElementById("cp-success-banner");
+
+        function closeChangePasscodePanel() {
+          if (cpForm) cpForm.reset();
+          if (cpErrBox) cpErrBox.innerHTML = "";
+          if (cpPanel) cpPanel.hidden = true;
+        }
+
+        document.getElementById("cp-close-btn").addEventListener("click", closeChangePasscodePanel);
+        document.getElementById("cp-cancel-btn").addEventListener("click", closeChangePasscodePanel);
+
+        cpForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          const currentVal = document.getElementById("cp-current").value;
+          const newVal = document.getElementById("cp-new").value;
+          const confirmVal = document.getElementById("cp-confirm").value;
+          const res = changeSellerPasscode(seller.sellerId, currentVal, newVal, confirmVal);
+          if (!res.ok) {
+            cpErrBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(res.message) + '</div>';
+            if (cpSuccessBanner) cpSuccessBanner.innerHTML = "";
+            return;
+          }
+          closeChangePasscodePanel();
+          if (cpSuccessBanner) {
+            cpSuccessBanner.innerHTML = '<div class="form-message is-success" role="status" style="margin-bottom: 16px;">' + escapeHtml(res.message) + '</div>';
+          }
+          showToast("Passcode updated in this browser.");
+        });
 
         document.getElementById("tab-admin-books").addEventListener("click", function () {
           activeTab = "books";
