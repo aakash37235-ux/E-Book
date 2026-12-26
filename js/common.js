@@ -41,7 +41,7 @@ function renderSiteHeader(activePage) {
 
   const user = getCurrentUser();
   const cartCount = getCartIds().length;
-  const libraryCount = getLibraryEntries().length;
+  const libraryCount = getVisibleLibraryEntries().length;
   const firstName = user ? user.name.trim().split(/\s+/)[0] : "";
   const storageWarningHtml = !isStorageAvailable()
     ? (
