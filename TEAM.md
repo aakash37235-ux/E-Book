@@ -35,6 +35,7 @@ Rules for Antigravity:
 - Stage 1 store build is done and merged: PR #3, Medhira, merge commit 87d4acaadd5b69f8ecc167556fb3fd04cac3ff3e. Issue #2 is closed as completed.
 - Admin side, help pages, and go-live checklist are done and merged: PR #5, merge commit bff046de45de9f7325e00d2210022c1447b0675e. Issue #4 is closed as completed.
 - Next work is going live, using the 18-step go-live checklist in go-live.html and GO-LIVE-CHECKLIST.md: hosting, domain, real payment check in test mode first, real accounts and security, and final checks. No real payment yet, no secret keys in GitHub, ever.
+- Medhira is live on Vercel at https://e-book-one-sigma.vercel.app/ (free Hobby team pushover, private repo, no payment). Full live test on 26 Dec 2026 passed with no blocking bug across home, book, sign-up, Buy, cart, fake checkout, My Library, Read, Admin, Help and Go-Live Checklist. Minor issues are in Issue #6. Test limit: viewport stayed at 540px, so true wide desktop layout and exact 390px mobile layout were not verified separately, and console errors were not checked.
 
 ## The loop, every time
 
