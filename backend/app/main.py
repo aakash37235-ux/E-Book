@@ -261,9 +261,13 @@ def create_app(
     @app.get("/api/owner/setup-status")
     def owner_setup_status(db: Session = Depends(get_db)):
         existing_owner = db.scalar(select(User.id).where(User.seller_id == OWNER_SELLER_ID))
+        is_prod = cfg.app_env == "production"
+        has_strong_key = len(cfg.owner_setup_key) >= 16
+        setup_allowed = existing_owner is None and (has_strong_key if is_prod else True)
         return {
             "configured": existing_owner is not None,
-            "requires_setup_key": bool(cfg.owner_setup_key),
+            "requires_setup_key": is_prod or bool(cfg.owner_setup_key),
+            "setup_allowed": setup_allowed,
         }
 
     @app.post("/api/owner/setup", status_code=201)
@@ -271,6 +275,11 @@ def create_app(
         existing_owner = db.scalar(select(User).where(User.seller_id == OWNER_SELLER_ID))
         if existing_owner:
             raise HTTPException(status_code=409, detail="Owner account AKASH-001 is already set up.")
+        if cfg.app_env == "production" and len(cfg.owner_setup_key) < 16:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner setup is disabled until OWNER_SETUP_KEY (16+ characters) is set in the hosting environment.",
+            )
         if cfg.owner_setup_key and not secrets.compare_digest(payload.setup_key, cfg.owner_setup_key):
             raise HTTPException(status_code=403, detail="Invalid owner setup key.")
         email_taken = db.scalar(select(User).where(User.email == payload.email.lower()))

@@ -127,6 +127,19 @@ export function OwnerPage() {
   }
 
   if (!setupStatus.configured) {
+    if (setupStatus.setup_allowed === false) {
+      return (
+        <div className="container narrow-wrap">
+          <div className="page-header">
+            <h1 className="page-title">Owner Setup Locked</h1>
+            <p className="page-subtitle">Set a private 16+ character <code>OWNER_SETUP_KEY</code> in your hosting environment variables before claiming <strong>AKASH-001</strong>.</p>
+          </div>
+          <div className="warning-box" role="alert">
+            <strong>Security guard active:</strong> Never commit your setup key to GitHub or share it in chat.
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="container narrow-wrap">
         <div className="page-header">
