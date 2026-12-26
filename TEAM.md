@@ -60,13 +60,14 @@ Rules for Antigravity:
 - PR #19 merged on 26 Dec 2026, Issue #18 closed as completed. PR #19, merge commit 16b8521daa69ae98cd334e75455a61a9aef803b1 — public book page now serves only a real 3-page PDF sample extract (built with local pdf-lib, no CDN), buyers in My Library still get the full PDF, and the Help book count is now live. Medhira's page-3 leak is fixed.
 - PR #21 merged on 26 Dec 2026, Issue #20 closed as completed. PR #21, merge commit b15190b72d443b8beaa23fe4c27368d063c34c24 — Delete Book, Reset My Changes and Reset Checklist now use a custom in-page confirm popup, no native window.confirm() calls remain anywhere in the site, and the seller footer book count is now live (12 to 13 when a 13th book is added).
 - Akash asked on 26 Dec 2026 for ratings and feedback: buyers can give a 1-5 star rating and a comment on books they bought (shown on the book page and home card), sellers see their own books' feedback in their dashboard, sellers can send feedback about Medhira to the admin, and the owner (AKASH-001) sees all buyer feedback and can hide or delete abusive comments; assigned to Antigravity in Issue #23: https://github.com/aakash37235-ux/E-Book/issues/23
+- Antigravity update checked 26 Dec 2026 at 12:50 IST: Antigravity has finished both open issues and posted two pull requests, none merged yet. PR #24 fixes Issue #22, Christmas effects with JavaScript canvas snow and GSAP 3 Santa/snowman banner plus Snow On/Off toggle, branch feature/christmas-effects, head df63fb2aa83a0b1f0ad3f1a34f2d551ce6761e47, Vercel preview Ready. PR #25 fixes Issue #23, buyer ratings and comments (1-5 stars, buyers only, editable), per-seller Buyer Reviews tab, private seller Feedback to Admin visible only to AKASH-001, and owner moderation (hide/unhide/delete, Reported filter), branch feature/ratings-and-feedback, head 6d5b81d6241fc098e8b35fff618bc8d7ea5c7656, Vercel preview Ready. Both are waiting for Muse review and Akash's approval before merging. No new commits on main since 12:35 IST.
 
 ## The loop, every time
 
 1. Pick one small task, for example \"book page\" or \"checkout\". One task at a time.
 2. Muse builds it and gives Akash the files. Akash pushes them to GitHub on a branch named for the task, like `feature/book-page`.
 3. Claude reviews that branch. Paste its comments back to Muse and Muse fixes them.
-4. ChatGPT writes the words for the page. Paste them to Muse and Muse puts them in.
+4. ChatGPT writes the words for the page. Paste its comments back to Muse and Muse puts them in.
 5. Akash tests, then merges the branch into `main`. `main` is always the live, working version.
 
 ## Rules
