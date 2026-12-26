@@ -10,10 +10,20 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_database_url(database_url: str) -> str:
+    url = str(database_url or "").strip()
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://") and "+psycopg" not in url:
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
 def create_app_engine(database_url: str) -> Engine:
-    is_sqlite = database_url.startswith("sqlite")
+    url = normalize_database_url(database_url)
+    is_sqlite = url.startswith("sqlite")
     kwargs = {"connect_args": {"check_same_thread": False}} if is_sqlite else {}
-    engine = create_engine(database_url, future=True, **kwargs)
+    engine = create_engine(url, future=True, **kwargs)
     if is_sqlite:
         @event.listens_for(engine, "connect")
         def _enable_sqlite_fks(dbapi_conn, _connection_record):
