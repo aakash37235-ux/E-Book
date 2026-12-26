@@ -86,8 +86,12 @@
 
       let activeTab = "books";
       let gateError = "";
-      let gateMode = "signin"; // "signin" or "owner-setup"
+      let gateSuccess = "";
+      let gateMode = "signin"; // "signin", "owner-setup", "forgot", or "reset"
       let lastEnteredSellerId = "";
+      let pendingResetPreview = null;
+      let resetEmailValue = "";
+      let resetLinkToken = "";
       let formMsg = null;
 
       function shelfLabel(val) {
@@ -98,7 +102,7 @@
       function renderGate() {
         dashEyebrow.textContent = "Per-Seller Dashboard";
         dashTitle.textContent = "Seller Dashboard";
-        dashSubtitle.textContent = "Sign in with your Seller ID and password to manage only your own books, sample orders, and demo sales.";
+        dashSubtitle.textContent = "Sign in with your email or Seller ID and password to manage only your own books, sample orders, and demo sales.";
         topActions.innerHTML =
           '<a href="sell.html" class="btn btn-secondary btn-sm">Sell Your Books</a>' +
           '<a href="go-live.html" class="btn btn-ghost btn-sm">Go-Live Checklist</a>';
@@ -108,12 +112,16 @@
             '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
               '<div class="panel">' +
                 '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Set Up Passcode for AKASH-001</h2>' +
-                '<p class="section-desc" style="margin-bottom: 18px;">First visit on this browser for store owner Akash Prabhu. Choose a fake 6+ character preview passcode (no secret keys are stored in GitHub).</p>' +
+                '<p class="section-desc" style="margin-bottom: 18px;">First visit on this browser for store owner Akash Prabhu. Choose a fake 6+ character preview passcode and optional email for email login and forgot-password reset (no SMS is used, and no secret keys are stored in GitHub).</p>' +
                 (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') +
                 '<form id="owner-setup-form" novalidate>' +
                   '<div class="form-group">' +
                     '<label class="form-label" for="setup-seller-id">Seller ID</label>' +
                     '<input class="form-input" type="text" id="setup-seller-id" value="AKASH-001" readonly>' +
+                  '</div>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="setup-email-input">Owner Email (for sign-in &amp; email OTP reset)</label>' +
+                    '<input class="form-input" type="email" id="setup-email-input" placeholder="e.g. akash@example.com">' +
                   '</div>' +
                   '<div class="form-group">' +
                     '<label class="form-label" for="setup-pin-input">Create Preview Passcode (at least 6 characters)</label>' +
@@ -128,19 +136,22 @@
           document.getElementById("back-to-signin-btn").addEventListener("click", function () {
             gateMode = "signin";
             gateError = "";
+            gateSuccess = "";
             renderGate();
           });
 
           document.getElementById("owner-setup-form").addEventListener("submit", function (e) {
             e.preventDefault();
             const pin = document.getElementById("setup-pin-input").value;
-            const res = setupAdminPin("AKASH-001", pin);
+            const ownerEmail = document.getElementById("setup-email-input").value;
+            const res = setupAdminPin("AKASH-001", pin, ownerEmail);
             if (!res.ok) {
               gateError = res.message;
               renderGate();
               return;
             }
             gateError = "";
+            gateSuccess = "";
             gateMode = "signin";
             activeTab = "books";
             renderDashboard(res.seller);
@@ -148,16 +159,170 @@
           return;
         }
 
+        if (gateMode === "forgot") {
+          let previewHtml = "";
+          if (pendingResetPreview) {
+            const resetUrl = "admin.html?resetToken=" + encodeURIComponent(pendingResetPreview.token) +
+              "&email=" + encodeURIComponent(pendingResetPreview.email);
+            previewHtml =
+              '<div class="warning-box" id="demo-email-preview" style="margin-top: 18px; margin-bottom: 0;" role="status">' +
+                '<div>' +
+                  '<strong>Demo preview only — no real email or SMS was sent.</strong>' +
+                  '<p style="margin: 6px 0; font-size: 0.88rem;">In the live store, this link and OTP will be emailed to <strong>' + escapeHtml(pendingResetPreview.email) + '</strong> (email only — no SMS costs).</p>' +
+                  '<p style="margin: 8px 0 4px; font-size: 0.88rem;"><strong>Account:</strong> ' + escapeHtml(pendingResetPreview.targetLabel) + '</p>' +
+                  '<p style="margin: 4px 0; font-size: 0.95rem;"><strong>Demo Email OTP:</strong> <code id="demo-otp-code" style="font-size: 1.05rem; font-weight: 800; letter-spacing: 0.12em;">' + escapeHtml(pendingResetPreview.otp) + '</code></p>' +
+                  '<p style="margin: 6px 0 12px; font-size: 0.84rem; word-break: break-all;"><strong>Demo Reset Link:</strong> <a id="demo-reset-link" href="' + escapeHtml(resetUrl) + '" style="text-decoration: underline; font-weight: 700;">' + escapeHtml(resetUrl) + '</a></p>' +
+                  '<button type="button" class="btn btn-primary btn-sm" id="proceed-to-reset-btn">Enter Email OTP &amp; Reset Password</button>' +
+                '</div>' +
+              '</div>';
+          }
+
+          root.innerHTML =
+            '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
+              '<div class="panel">' +
+                '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Forgot Password? (Email Only)</h2>' +
+                '<p class="section-desc" style="margin-bottom: 18px;">Enter your registered email address to get a reset link and a 6-digit OTP by email. <strong>No SMS is used.</strong></p>' +
+                '<div id="forgot-form-error">' + (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') + '</div>' +
+                '<form id="forgot-password-form" novalidate>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="fp-email">Registered Email Address</label>' +
+                    '<input class="form-input" type="email" id="fp-email" placeholder="e.g. priya@example.com" value="' + escapeHtml(resetEmailValue) + '" required>' +
+                  '</div>' +
+                  '<button type="submit" class="btn btn-primary btn-lg btn-block" id="fp-send-btn">Send Demo Reset Link &amp; Email OTP</button>' +
+                '</form>' +
+                previewHtml +
+                '<button type="button" class="btn btn-ghost btn-block" id="back-to-signin-btn" style="margin-top: 14px;">Back to Seller Sign In</button>' +
+              '</div>' +
+            '</div>';
+
+          document.getElementById("back-to-signin-btn").addEventListener("click", function () {
+            gateMode = "signin";
+            gateError = "";
+            gateSuccess = "";
+            pendingResetPreview = null;
+            renderGate();
+          });
+
+          const proceedBtn = document.getElementById("proceed-to-reset-btn");
+          if (proceedBtn && pendingResetPreview) {
+            proceedBtn.addEventListener("click", function () {
+              resetEmailValue = pendingResetPreview.email;
+              resetLinkToken = pendingResetPreview.token;
+              gateError = "";
+              gateMode = "reset";
+              renderGate();
+            });
+          }
+
+          document.getElementById("forgot-password-form").addEventListener("submit", function (e) {
+            e.preventDefault();
+            const emailVal = document.getElementById("fp-email").value;
+            resetEmailValue = emailVal.trim().toLowerCase();
+            const res = requestEmailPasswordReset(emailVal);
+            if (!res.ok) {
+              pendingResetPreview = null;
+              gateError = res.message;
+              renderGate();
+              return;
+            }
+            gateError = "";
+            pendingResetPreview = res;
+            renderGate();
+          });
+          return;
+        }
+
+        if (gateMode === "reset") {
+          const linkCheck = resetLinkToken ? verifyResetLinkToken(resetEmailValue, resetLinkToken) : null;
+          root.innerHTML =
+            '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
+              '<div class="panel">' +
+                '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Reset Password with Email OTP</h2>' +
+                '<p class="section-desc" style="margin-bottom: 14px;">Demo preview only — enter the 6-digit OTP from the demo email preview and choose a new password (at least 6 characters). Wrong codes will never change your password.</p>' +
+                (linkCheck && linkCheck.ok
+                  ? '<div class="form-message is-success" style="margin-bottom: 14px;">Reset link verified for <strong>' + escapeHtml(resetEmailValue) + '</strong>. Enter your 6-digit email OTP to confirm.</div>'
+                  : '') +
+                '<div id="reset-form-error">' + (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') + '</div>' +
+                '<form id="reset-password-form" novalidate>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="rp-email">Email Address</label>' +
+                    '<input class="form-input" type="email" id="rp-email" value="' + escapeHtml(resetEmailValue) + '" placeholder="you@example.com" required>' +
+                  '</div>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="rp-otp">6-Digit Email OTP</label>' +
+                    '<input class="form-input" type="text" id="rp-otp" inputmode="numeric" maxlength="6" placeholder="e.g. 482910" required>' +
+                  '</div>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="rp-new-pass">New Password / Passcode (at least 6 characters)</label>' +
+                    '<input class="form-input" type="password" id="rp-new-pass" minlength="6" autocomplete="new-password" placeholder="Choose a new 6+ character password" required>' +
+                  '</div>' +
+                  '<div class="form-group">' +
+                    '<label class="form-label" for="rp-confirm-pass">Confirm New Password / Passcode</label>' +
+                    '<input class="form-input" type="password" id="rp-confirm-pass" minlength="6" autocomplete="new-password" placeholder="Type the new password again" required>' +
+                  '</div>' +
+                  '<button type="submit" class="btn btn-primary btn-lg btn-block" id="rp-submit-btn">Verify OTP &amp; Save New Password</button>' +
+                '</form>' +
+                '<button type="button" class="btn btn-secondary btn-block" id="rp-request-new-btn" style="margin-top: 10px;">Request a New Email OTP</button>' +
+                '<button type="button" class="btn btn-ghost btn-block" id="back-to-signin-btn" style="margin-top: 6px;">Back to Seller Sign In</button>' +
+              '</div>' +
+            '</div>';
+
+          document.getElementById("rp-request-new-btn").addEventListener("click", function () {
+            gateMode = "forgot";
+            gateError = "";
+            pendingResetPreview = null;
+            resetLinkToken = "";
+            renderGate();
+          });
+
+          document.getElementById("back-to-signin-btn").addEventListener("click", function () {
+            gateMode = "signin";
+            gateError = "";
+            gateSuccess = "";
+            pendingResetPreview = null;
+            resetLinkToken = "";
+            renderGate();
+          });
+
+          document.getElementById("reset-password-form").addEventListener("submit", function (e) {
+            e.preventDefault();
+            const emailVal = document.getElementById("rp-email").value;
+            const otpVal = document.getElementById("rp-otp").value;
+            const newPass = document.getElementById("rp-new-pass").value;
+            const confirmPass = document.getElementById("rp-confirm-pass").value;
+            const res = completeEmailPasswordReset(emailVal, otpVal, newPass, confirmPass, resetLinkToken);
+            if (!res.ok) {
+              const errBox = document.getElementById("reset-form-error");
+              if (errBox) {
+                errBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(res.message) + '</div>';
+              }
+              return;
+            }
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState({}, document.title, "admin.html");
+            }
+            lastEnteredSellerId = res.email;
+            pendingResetPreview = null;
+            resetLinkToken = "";
+            gateError = "";
+            gateSuccess = res.message;
+            gateMode = "signin";
+            renderGate();
+          });
+          return;
+        }
+
         root.innerHTML =
           '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
             '<div class="panel">' +
-              '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Sign In with Your Seller ID</h2>' +
-              '<p class="section-desc" style="margin-bottom: 18px;">Each Seller ID opens only its own dashboard — you will never see other sellers\' books, orders, or sales.</p>' +
+              '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Sign In with Email or Seller ID</h2>' +
+              '<p class="section-desc" style="margin-bottom: 18px;">Each account opens only its own dashboard — you will never see other sellers\' books, orders, or sales. <strong>No SMS is used.</strong></p>' +
+              (gateSuccess ? '<div class="form-message is-success" role="status">' + escapeHtml(gateSuccess) + '</div>' : '') +
               (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') +
               '<form id="admin-gate-form" novalidate>' +
                 '<div class="form-group">' +
-                  '<label class="form-label" for="admin-seller-id">Seller ID</label>' +
-                  '<input class="form-input" type="text" id="admin-seller-id" placeholder="e.g. AKASH-001 or PRIYA-001" value="' + escapeHtml(lastEnteredSellerId) + '" required>' +
+                  '<label class="form-label" for="admin-seller-id">Email or Seller ID</label>' +
+                  '<input class="form-input" type="text" id="admin-seller-id" placeholder="e.g. you@example.com or AKASH-001" value="' + escapeHtml(lastEnteredSellerId) + '" required>' +
                 '</div>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="admin-pin-input">Password / Preview Passcode</label>' +
@@ -165,20 +330,35 @@
                 '</div>' +
                 '<button type="submit" class="btn btn-primary btn-lg btn-block" id="admin-gate-submit">Open My Dashboard</button>' +
               '</form>' +
-              '<div class="info-box" style="margin-top: 18px; margin-bottom: 0;">' +
+              '<div style="text-align: center; margin-top: 12px;">' +
+                '<button type="button" class="btn btn-ghost btn-sm" id="forgot-password-link" style="text-decoration: underline;">Forgot password? (Reset by email OTP)</button>' +
+              '</div>' +
+              '<div class="info-box" style="margin-top: 14px; margin-bottom: 0;">' +
                 'New seller? <a href="sell.html" style="text-decoration: underline; font-weight: 700;">Create your free Seller ID on Sell Your Books →</a>' +
               '</div>' +
             '</div>' +
           '</div>';
 
+        document.getElementById("forgot-password-link").addEventListener("click", function () {
+          gateError = "";
+          gateSuccess = "";
+          pendingResetPreview = null;
+          if (lastEnteredSellerId && lastEnteredSellerId.indexOf("@") !== -1) {
+            resetEmailValue = lastEnteredSellerId.toLowerCase();
+          }
+          gateMode = "forgot";
+          renderGate();
+        });
+
         document.getElementById("admin-gate-form").addEventListener("submit", function (e) {
           e.preventDefault();
-          const sellerId = document.getElementById("admin-seller-id").value;
+          const identifier = document.getElementById("admin-seller-id").value;
           const pin = document.getElementById("admin-pin-input").value;
-          lastEnteredSellerId = sellerId.trim().toUpperCase();
+          lastEnteredSellerId = identifier.trim();
+          gateSuccess = "";
 
           // Smooth first-visit setup path for store owner AKASH-001 (zero hardcoded secrets in GitHub)
-          if (lastEnteredSellerId === ADMIN_SELLER_ID && !isAdminPinSet()) {
+          if (lastEnteredSellerId.toUpperCase() === ADMIN_SELLER_ID && !isAdminPinSet()) {
             if (pin && pin.length >= 6) {
               const setupRes = setupAdminPin(ADMIN_SELLER_ID, pin);
               if (setupRes.ok) {
@@ -197,7 +377,7 @@
             return;
           }
 
-          const res = signInSeller(sellerId, pin);
+          const res = signInSeller(identifier, pin);
           if (!res.ok) {
             if (res.needsOwnerSetup) {
               gateMode = "owner-setup";
@@ -625,6 +805,19 @@
           ? renderAddBookTab(seller)
           : (activeTab === "orders" ? renderOrdersTab(seller, myOrders) : renderBooksTab(seller, myBooks));
 
+        const ownerEmailCard = seller.isOwner
+          ? '<div class="panel" id="owner-email-panel" style="margin-bottom: 18px; padding: 14px 18px;">' +
+              '<form id="owner-email-form" novalidate style="display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap;">' +
+                '<div style="flex: 1 1 240px;">' +
+                  '<label class="form-label" for="owner-email-input" style="margin-bottom: 4px;">Owner Recovery Email (for sign-in &amp; email OTP reset — no SMS)</label>' +
+                  '<input class="form-input" type="email" id="owner-email-input" value="' + escapeHtml(seller.email || "") + '" placeholder="e.g. akash@example.com" required>' +
+                '</div>' +
+                '<button type="submit" class="btn btn-secondary" id="owner-email-save-btn">Save Email</button>' +
+              '</form>' +
+              '<div id="owner-email-msg" style="margin-top: 8px;"></div>' +
+            '</div>'
+          : "";
+
         root.innerHTML =
           '<section class="panel" id="change-passcode-panel" hidden style="margin-bottom: 20px; border-color: var(--accent-soft, #e6cbbd);">' +
             '<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">' +
@@ -655,6 +848,7 @@
             '</form>' +
           '</section>' +
           '<div id="cp-success-banner"></div>' +
+          ownerEmailCard +
           '<div class="stats-grid">' +
             '<div class="stat-card"><div class="stat-label">My Books</div><div class="stat-value">' + myBooks.length + '</div></div>' +
             '<div class="stat-card"><div class="stat-label">My Sample Orders</div><div class="stat-value">' + myOrders.length + '</div></div>' +
@@ -704,6 +898,20 @@
           showToast("Passcode updated in this browser.");
         });
 
+        const ownerEmailForm = document.getElementById("owner-email-form");
+        if (ownerEmailForm) {
+          ownerEmailForm.addEventListener("submit", function (e) {
+            e.preventDefault();
+            const msgBox = document.getElementById("owner-email-msg");
+            const res = setAdminEmail(document.getElementById("owner-email-input").value);
+            if (!res.ok) {
+              msgBox.innerHTML = '<div class="form-message is-error" role="alert" style="margin: 0;">' + escapeHtml(res.message) + '</div>';
+              return;
+            }
+            msgBox.innerHTML = '<div class="form-message is-success" role="status" style="margin: 0;">Recovery email saved in this browser for AKASH-001 (email OTP reset ready, no SMS).</div>';
+            showToast("Saved recovery email for AKASH-001.");
+          });
+        }
         document.getElementById("tab-admin-books").addEventListener("click", function () {
           activeTab = "books";
           formMsg = null;
@@ -1018,11 +1226,37 @@
         }
       });
 
-      const activeSeller = getActiveSeller();
-      if (activeSeller) {
-        renderDashboard(activeSeller);
-      } else {
+      const urlParams = new URLSearchParams(window.location.search);
+      const paramMode = urlParams.get("mode");
+      const paramResetToken = urlParams.get("resetToken");
+      const paramEmail = urlParams.get("email");
+
+      if (paramResetToken && paramEmail) {
+        lockAdmin();
+        resetEmailValue = String(paramEmail).trim().toLowerCase();
+        resetLinkToken = String(paramResetToken).trim();
+        const check = verifyResetLinkToken(resetEmailValue, resetLinkToken);
+        if (check.ok) {
+          gateMode = "reset";
+          gateError = "";
+        } else {
+          gateMode = "forgot";
+          resetLinkToken = "";
+          gateError = check.message;
+        }
         renderGate();
+      } else if (paramMode === "forgot") {
+        lockAdmin();
+        gateMode = "forgot";
+        gateError = "";
+        renderGate();
+      } else {
+        const activeSeller = getActiveSeller();
+        if (activeSeller) {
+          renderDashboard(activeSeller);
+        } else {
+          renderGate();
+        }
       }
     })();
   </script>

@@ -22,7 +22,9 @@ const STORAGE_KEYS = {
   goLiveChecks: "medhira_preview_golive_checks_v1",
   contactMessages: "medhira_preview_contact_messages_v1",
   sellers: "medhira_preview_sellers_v1",
-  activeSellerId: "medhira_preview_active_seller_v1"
+  activeSellerId: "medhira_preview_active_seller_v1",
+  adminEmail: "medhira_preview_admin_email_v1",
+  passwordResets: "medhira_preview_password_resets_v1"
 };
 
 const STORAGE_BLOCKED_MESSAGE =
@@ -703,16 +705,69 @@ function generateUniqueSellerId(name) {
   return prefix + "-" + String(Date.now()).slice(-5);
 }
 
+function normalizeMobileNumber(raw) {
+  const cleaned = String(raw || "").replace(/[\s\-()]/g, "").replace(/^\+/, "");
+  if (!/^\d{10,15}$/.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+function getAdminEmail() {
+  const raw = readJson(STORAGE_KEYS.adminEmail, "");
+  return typeof raw === "string" ? raw.trim().toLowerCase() : "";
+}
+
+function setAdminEmail(email) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail || cleanEmail.indexOf("@") === -1 || cleanEmail.indexOf(".") === -1) {
+    return { ok: false, message: "Please enter a valid email address." };
+  }
+  const takenBySeller = getRegisteredSellers().some(function (s) {
+    return String(s.email || "").toLowerCase() === cleanEmail;
+  });
+  if (takenBySeller) {
+    return { ok: false, message: "That email is already used by another seller account in this browser." };
+  }
+  if (!writeJson(STORAGE_KEYS.adminEmail, cleanEmail)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true, email: cleanEmail };
+}
+
+function generateSixDigitOtp() {
+  if (window.crypto && window.crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function generateResetToken() {
+  if (window.crypto && window.crypto.getRandomValues) {
+    const arr = new Uint8Array(12);
+    window.crypto.getRandomValues(arr);
+    return Array.from(arr).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  return String(Date.now()) + String(Math.floor(Math.random() * 1000000));
+}
+
 function registerSeller(data) {
   const name = String(data.name || "").trim();
   const city = String(data.city || "").trim();
+  const mobileRaw = String(data.mobile || "").trim();
   const email = String(data.email || "").trim().toLowerCase();
   const password = String(data.password || "");
 
-  if (!name || !city || !email || !password) {
-    return { ok: false, message: "Please fill in your name, city/state in India, email, and password." };
+  if (!name || !city || !mobileRaw || !email || !password) {
+    return { ok: false, message: "Please fill in your name, city/state in India, mobile number, email, and password." };
   }
-  if (email.indexOf("@") === -1) {
+  const cleanMobile = normalizeMobileNumber(mobileRaw);
+  if (!cleanMobile) {
+    return { ok: false, message: "Please enter a valid mobile number (10 to 15 digits). It is saved for contact only — no SMS is sent." };
+  }
+  if (email.indexOf("@") === -1 || email.indexOf(".") === -1) {
     return { ok: false, message: "Please enter a valid email address." };
   }
   if (password.length < 6) {
@@ -722,12 +777,17 @@ function registerSeller(data) {
     return { ok: false, message: "Please confirm you will only list books you own or have written permission to sell." };
   }
 
+  const adminEmail = getAdminEmail();
+  if (adminEmail && adminEmail === email) {
+    return { ok: false, message: "This email is already saved for AKASH-001 in this browser. Sign in with your email instead." };
+  }
+
   const sellers = getRegisteredSellers();
   const emailTaken = sellers.some(function (s) {
     return String(s.email || "").toLowerCase() === email;
   });
   if (emailTaken) {
-    return { ok: false, message: "A seller account with this email already exists in this browser. Sign in with your Seller ID instead." };
+    return { ok: false, message: "A seller account with this email already exists in this browser. Sign in with your email or Seller ID instead." };
   }
 
   const sellerId = generateUniqueSellerId(name);
@@ -735,6 +795,7 @@ function registerSeller(data) {
     sellerId: sellerId,
     name: name,
     city: city,
+    mobile: cleanMobile, // Contact only — no SMS is used
     email: email,
     password: password, // Preview only: plain text stored locally in browser
     isNew: true,
@@ -761,7 +822,7 @@ function getAkashSellerProfile() {
     sellerId: ADMIN_SELLER_ID,
     name: "Akash Prabhu",
     city: "Chennai, Tamil Nadu",
-    email: "",
+    email: getAdminEmail(),
     isNew: true,
     badge: "New seller",
     rating: null,
@@ -797,14 +858,18 @@ function isAdminUnlocked() {
   return readJson(STORAGE_KEYS.adminUnlocked, false) === true;
 }
 
-function setupAdminPin(sellerId, pin) {
+function setupAdminPin(sellerId, pin, email) {
   const cleanSeller = String(sellerId || "").trim().toUpperCase();
   const cleanPin = String(pin || "");
+  const cleanEmail = String(email || "").trim().toLowerCase();
   if (cleanSeller !== ADMIN_SELLER_ID) {
     return { ok: false, message: "Only Seller ID AKASH-001 can set up the store owner passcode." };
   }
   if (cleanPin.length < 6) {
     return { ok: false, message: "Use at least 6 characters for your preview passcode." };
+  }
+  if (cleanEmail && (cleanEmail.indexOf("@") === -1 || cleanEmail.indexOf(".") === -1)) {
+    return { ok: false, message: "Please enter a valid email address for AKASH-001." };
   }
   if (
     !writeJson(STORAGE_KEYS.adminPin, cleanPin) ||
@@ -813,23 +878,31 @@ function setupAdminPin(sellerId, pin) {
   ) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
+  if (cleanEmail) {
+    setAdminEmail(cleanEmail);
+  }
   return { ok: true, seller: getAkashSellerProfile() };
 }
 
-function signInSeller(sellerId, password) {
-  const cleanId = String(sellerId || "").trim().toUpperCase();
+function signInSeller(identifier, password) {
+  const rawIdent = String(identifier || "").trim();
+  const upperId = rawIdent.toUpperCase();
+  const lowerEmail = rawIdent.toLowerCase();
   const cleanPassword = String(password || "");
-  if (!cleanId || !cleanPassword) {
-    return { ok: false, message: "Please enter both your Seller ID and password." };
+  if (!rawIdent || !cleanPassword) {
+    return { ok: false, message: "Please enter your email (or Seller ID) and password." };
   }
 
-  if (cleanId === ADMIN_SELLER_ID) {
+  const savedAdminEmail = getAdminEmail();
+  const isOwnerMatch = upperId === ADMIN_SELLER_ID || (savedAdminEmail && lowerEmail === savedAdminEmail);
+
+  if (isOwnerMatch) {
     if (!isAdminPinSet()) {
       return { ok: false, needsOwnerSetup: true, message: "First visit on this browser: set up a preview passcode for AKASH-001." };
     }
     const savedPin = readJson(STORAGE_KEYS.adminPin, "");
     if (cleanPassword !== savedPin) {
-      return { ok: false, message: "Passcode did not match the preview passcode saved for AKASH-001 in this browser." };
+      return { ok: false, message: "Password did not match the preview passcode saved for AKASH-001 in this browser." };
     }
     if (!writeJson(STORAGE_KEYS.adminUnlocked, true) || !writeJson(STORAGE_KEYS.activeSellerId, ADMIN_SELLER_ID)) {
       return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
@@ -838,10 +911,12 @@ function signInSeller(sellerId, password) {
   }
 
   const seller = getRegisteredSellers().find(function (s) {
-    return String(s.sellerId).toUpperCase() === cleanId && s.password === cleanPassword;
+    const idMatch = String(s.sellerId || "").toUpperCase() === upperId;
+    const emailMatch = String(s.email || "").toLowerCase() === lowerEmail;
+    return (idMatch || emailMatch) && s.password === cleanPassword;
   });
   if (!seller) {
-    return { ok: false, message: "Seller ID or password did not match any seller account in this browser." };
+    return { ok: false, message: "Email / Seller ID or password did not match any seller account in this browser." };
   }
   if (!writeJson(STORAGE_KEYS.activeSellerId, seller.sellerId) || !writeJson(STORAGE_KEYS.adminUnlocked, false)) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
@@ -897,6 +972,176 @@ function changeSellerPasscode(sellerId, currentPasscode, newPasscode, confirmPas
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
   return { ok: true, message: "Passcode updated for " + cleanId + " in this browser." };
+}
+
+/* ---------- Email-Only Forgot Password Reset (Demo Preview — NO SMS) ---------- */
+
+function getPasswordResets() {
+  return readJson(STORAGE_KEYS.passwordResets, []);
+}
+
+function requestEmailPasswordReset(email) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail || cleanEmail.indexOf("@") === -1 || cleanEmail.indexOf(".") === -1) {
+    return { ok: false, message: "Please enter a valid registered email address. (Forgot-password reset is email only — no SMS is used.)" };
+  }
+
+  const adminEmail = getAdminEmail();
+  let targetType = null;
+  let sellerId = null;
+  let targetLabel = "";
+
+  if (adminEmail && adminEmail === cleanEmail) {
+    targetType = "owner";
+    sellerId = ADMIN_SELLER_ID;
+    targetLabel = "Akash Prabhu (AKASH-001)";
+  } else {
+    const seller = getRegisteredSellers().find(function (s) {
+      return String(s.email || "").toLowerCase() === cleanEmail;
+    });
+    if (seller) {
+      targetType = "seller";
+      sellerId = seller.sellerId;
+      targetLabel = seller.name + " (" + seller.sellerId + ")";
+    }
+  }
+
+  if (!targetType) {
+    return {
+      ok: false,
+      message: "No seller or admin account with that email was found in this browser. (If you are AKASH-001, sign in and add your recovery email first.)"
+    };
+  }
+
+  const otp = generateSixDigitOtp();
+  const token = generateResetToken();
+  const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+
+  const resets = getPasswordResets().map(function (r) {
+    if (String(r.email || "").toLowerCase() === cleanEmail && !r.used) {
+      return Object.assign({}, r, { used: true });
+    }
+    return r;
+  });
+
+  resets.unshift({
+    targetType: targetType,
+    sellerId: sellerId,
+    email: cleanEmail,
+    otp: otp,
+    token: token,
+    expiresAt: expiresAt,
+    attempts: 0,
+    used: false
+  });
+
+  if (!writeJson(STORAGE_KEYS.passwordResets, resets.slice(0, 20))) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+
+  return {
+    ok: true,
+    email: cleanEmail,
+    otp: otp,
+    token: token,
+    expiresAt: expiresAt,
+    targetLabel: targetLabel
+  };
+}
+
+function verifyResetLinkToken(email, token) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanToken = String(token || "").trim();
+  if (!cleanEmail || !cleanToken) return { ok: false, message: "Invalid reset link." };
+  const record = getPasswordResets().find(function (r) {
+    return String(r.email || "").toLowerCase() === cleanEmail && r.token === cleanToken && !r.used;
+  });
+  if (!record) return { ok: false, message: "This reset link is invalid or has already been used." };
+  if (Date.now() > record.expiresAt) return { ok: false, message: "This reset link has expired. Please request a new email OTP." };
+  if ((record.attempts || 0) >= 5) return { ok: false, message: "Too many wrong attempts for this reset request. Please request a new email OTP." };
+  return { ok: true, email: cleanEmail, token: cleanToken };
+}
+
+function completeEmailPasswordReset(email, otp, newPassword, confirmPassword, optionalToken) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanOtp = String(otp || "").trim();
+  const nextPass = String(newPassword || "");
+  const confirmPass = String(confirmPassword || "");
+  const cleanToken = String(optionalToken || "").trim();
+
+  if (!cleanEmail || !cleanOtp || !nextPass || !confirmPass) {
+    return { ok: false, message: "Please fill in your email, the 6-digit email OTP, your new password, and confirm password." };
+  }
+  if (nextPass.length < 6) {
+    return { ok: false, message: "Your new password must be at least 6 characters long. Nothing was changed." };
+  }
+  if (nextPass !== confirmPass) {
+    return { ok: false, message: "The two new passwords do not match. Nothing was changed." };
+  }
+
+  const resets = getPasswordResets();
+  const idx = resets.findIndex(function (r) {
+    if (String(r.email || "").toLowerCase() !== cleanEmail || r.used) return false;
+    if (cleanToken && r.token !== cleanToken) return false;
+    return true;
+  });
+
+  if (idx === -1) {
+    return { ok: false, message: "No active reset request found for this email (or the link/OTP was already used). Nothing was changed." };
+  }
+
+  const record = resets[idx];
+  if (Date.now() > record.expiresAt) {
+    resets[idx].used = true;
+    writeJson(STORAGE_KEYS.passwordResets, resets);
+    return { ok: false, message: "This email OTP has expired. Please request a new one. Nothing was changed." };
+  }
+  if ((record.attempts || 0) >= 5) {
+    resets[idx].used = true;
+    writeJson(STORAGE_KEYS.passwordResets, resets);
+    return { ok: false, message: "Too many wrong OTP attempts. Please request a new email OTP. Nothing was changed." };
+  }
+  if (cleanOtp !== record.otp) {
+    resets[idx].attempts = (record.attempts || 0) + 1;
+    if (resets[idx].attempts >= 5) {
+      resets[idx].used = true;
+    }
+    writeJson(STORAGE_KEYS.passwordResets, resets);
+    return {
+      ok: false,
+      message: resets[idx].attempts >= 5
+        ? "Too many wrong OTP attempts. This reset code is now closed — request a new one. Nothing was changed."
+        : "Incorrect OTP code. Nothing was changed."
+    };
+  }
+
+  // OTP verified! Update password/passcode in browser storage.
+  if (record.targetType === "owner") {
+    if (!writeJson(STORAGE_KEYS.adminPin, nextPass)) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
+  } else {
+    const sellers = getRegisteredSellers();
+    const sIdx = sellers.findIndex(function (s) {
+      return String(s.sellerId).toUpperCase() === String(record.sellerId).toUpperCase();
+    });
+    if (sIdx === -1) {
+      return { ok: false, message: "Seller account not found in this browser. Nothing was changed." };
+    }
+    sellers[sIdx].password = nextPass;
+    if (!writeJson(STORAGE_KEYS.sellers, sellers)) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
+  }
+
+  resets[idx].used = true;
+  writeJson(STORAGE_KEYS.passwordResets, resets);
+  return {
+    ok: true,
+    sellerId: record.sellerId,
+    email: cleanEmail,
+    message: "Password reset for " + record.sellerId + ". You can now sign in with your email or Seller ID and new password."
+  };
 }
 
 function lockAdmin() {

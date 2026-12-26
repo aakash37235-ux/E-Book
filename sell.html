@@ -35,15 +35,16 @@
       <aside class="panel">
         <h2 class="section-title" style="font-size: 1.25rem; margin-bottom: 8px;">How selling works</h2>
         <ol class="step-list">
-          <li><span class="step-num">1</span><span>Enter your name, city/state in India, email, and a test password (at least 6 characters).</span></li>
+          <li><span class="step-num">1</span><span>Enter your name, city/state in India, mobile number (contact only — no SMS), email, and a test password (at least 6 characters).</span></li>
           <li><span class="step-num">2</span><span>Medhira automatically gives you a unique Seller ID (for example, <strong>PRIYA-001</strong> — like <strong>AKASH-001</strong>).</span></li>
-          <li><span class="step-num">3</span><span>Sign in with your Seller ID in the <a href="admin.html" style="text-decoration: underline; font-weight: 600;">Seller Dashboard</a> to add, edit, or hide <strong>only your own books</strong> and see <strong>only your own sample orders</strong>.</span></li>
+          <li><span class="step-num">3</span><span>Sign in with your <strong>email or Seller ID</strong> in the <a href="admin.html" style="text-decoration: underline; font-weight: 600;">Seller Dashboard</a> to add, edit, or hide <strong>only your own books</strong> and see <strong>only your own sample orders</strong>.</span></li>
         </ol>
         <div class="info-box" style="margin-top: 20px; margin-bottom: 0;">
           <strong>Book ownership rule:</strong> You may only list books you own or have written permission from the owner to sell.
         </div>
         <div style="margin-top: 16px;">
-          <a href="admin.html" class="btn btn-secondary btn-block">Already have a Seller ID? Sign In</a>
+          <a href="admin.html" class="btn btn-secondary btn-block">Already registered? Sign In</a>
+          <a href="admin.html?mode=forgot" class="btn btn-ghost btn-block" style="margin-top: 8px; font-size: 0.88rem;">Forgot password? (Email OTP only)</a>
         </div>
       </aside>
     </div>
@@ -121,7 +122,12 @@
               '<input class="form-input" type="text" id="sel-city" placeholder="e.g. Madurai, Tamil Nadu" required>' +
             '</div>' +
             '<div class="form-group">' +
-              '<label class="form-label" for="sel-email">Email</label>' +
+              '<label class="form-label" for="sel-mobile">Mobile Number (contact only — no SMS sent)</label>' +
+              '<input class="form-input" type="tel" id="sel-mobile" placeholder="e.g. 9876543210" required>' +
+              '<p style="font-size: 0.78rem; color: var(--ink-muted); margin-top: 4px;">Saved for contact only. Forgot-password reset uses email only (no SMS codes).</p>' +
+            '</div>' +
+            '<div class="form-group">' +
+              '<label class="form-label" for="sel-email">Email (used for sign-in &amp; password reset)</label>' +
               '<input class="form-input" type="email" id="sel-email" placeholder="e.g. priya@example.com" required>' +
             '</div>' +
             '<div class="form-group">' +
@@ -143,6 +149,7 @@
           const res = registerSeller({
             name: document.getElementById("sel-name").value,
             city: document.getElementById("sel-city").value,
+            mobile: document.getElementById("sel-mobile").value,
             email: document.getElementById("sel-email").value,
             password: document.getElementById("sel-password").value,
             ownsRights: document.getElementById("sel-owns-rights").checked
