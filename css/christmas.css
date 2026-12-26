@@ -6,7 +6,7 @@
  * css/christmas.css, js/christmas.js, and js/vendor/gsap.min.js).
  */
 
-#christmas-snow-canvas {
+#sky {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -129,7 +129,7 @@
   background: #9ca3af;
 }
 
-body.is-christmas-off #christmas-snow-canvas,
+body.is-christmas-off #sky,
 body.is-christmas-off .christmas-character {
   display: none;
 }

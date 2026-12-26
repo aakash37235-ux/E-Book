@@ -3,6 +3,11 @@
  * --------------------------------------------------------------
  * Features:
  * - JavaScript <canvas> falling snow animation (non-blocking, pointer-events: none)
+ *   Snowfall adapted from Akash's snowfall.html reference (Issue #26):
+ *   70 flakes, fall speed set by flake size, gentle time-based sway,
+ *   flakes wrap back to the top, opacity set by flake size, and a single
+ *   still frame when reduced motion is preferred. (The "Type or hold to
+ *   talk" bar from that file is not used.)
  * - Original festive SVG Santa & Snowman illustrations animated with GSAP 3
  *   on home (index.html), book page (book.html), seller dashboard (admin.html),
  *   and owner dashboard (owner.html)
@@ -160,8 +165,26 @@
     let height = 0;
     let active = false;
 
+    // Akash's snowfall approach: 70 flakes, each with a random size;
+    // bigger flakes fall faster and look more opaque.
+    function makeFlake(randomY) {
+      return {
+        x: Math.random() * (width || 1200),
+        y: randomY ? Math.random() * (height || 800) : -5,
+        r: Math.random() * 2 + 0.8,
+        phase: Math.random() * Math.PI * 2
+      };
+    }
+
+    function buildFlakes() {
+      flakes = [];
+      for (let i = 0; i < 70; i++) {
+        flakes.push(makeFlake(true));
+      }
+    }
+
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = window.devicePixelRatio || 1;
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.max(1, Math.floor(width * dpr));
@@ -171,69 +194,45 @@
       if (ctx) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-      const targetCount = width <= 640 ? 28 : 56;
-      if (flakes.length !== targetCount) {
-        flakes = [];
-        for (let i = 0; i < targetCount; i++) {
-          flakes.push(makeFlake(true));
-        }
-      }
+      if (flakes.length !== 70) buildFlakes();
     }
 
-    function makeFlake(randomY) {
-      return {
-        x: Math.random() * (width || 1200),
-        y: randomY ? Math.random() * (height || 800) : -12,
-        r: 1.5 + Math.random() * 3.1,
-        vy: 0.45 + Math.random() * 1.15,
-        swayAmp: 0.25 + Math.random() * 0.65,
-        swayPhase: Math.random() * Math.PI * 2,
-        swaySpeed: 0.008 + Math.random() * 0.016,
-        alpha: 0.45 + Math.random() * 0.5
-      };
-    }
-
-    function drawFrame() {
+    function drawFrame(t) {
       if (!ctx || !active) return;
       ctx.clearRect(0, 0, width, height);
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
-        f.swayPhase += f.swaySpeed;
-        f.y += f.vy;
-        f.x += Math.sin(f.swayPhase) * f.swayAmp;
-
-        if (f.y > height + 12) {
-          flakes[i] = makeFlake(false);
+        if (!reducedMotion) {
+          f.y += f.r * 0.3; // Bigger flakes fall faster
+          f.x += Math.sin(t / 1200 + f.phase) * 0.25; // Gentle sway
+          if (f.y > height + 5) {
+            f.y = -5;
+            f.x = Math.random() * width;
+          }
+          if (f.x > width + 10) f.x = -8;
+          if (f.x < -10) f.x = width + 8;
         }
-        if (f.x > width + 10) f.x = -8;
-        if (f.x < -10) f.x = width + 8;
-
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        // Subtle cool-tinted outer edge keeps flakes visible on Medhira's warm cream background
-        ctx.fillStyle = "rgba(255, 255, 255, " + Math.min(0.95, f.alpha + 0.08).toFixed(2) + ")";
+        // Opacity set by flake size, as in Akash's snowfall code
+        ctx.fillStyle = "rgba(255, 255, 255, " + (0.3 + f.r / 5).toFixed(2) + ")";
         ctx.fill();
-        ctx.strokeStyle = "rgba(154, 184, 210, " + (f.alpha * 0.65).toFixed(2) + ")";
+        // Subtle cool-tinted outer edge keeps flakes visible on Medhira's warm cream background
+        ctx.strokeStyle = "rgba(154, 184, 210, 0.4)";
         ctx.lineWidth = 0.85;
         ctx.stroke();
       }
-      rafId = window.requestAnimationFrame(drawFrame);
+      // Reduced motion: draw one still frame and stop — no animation loop
+      if (!reducedMotion) {
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
     }
 
     function start() {
       if (active || !ctx) return;
       resize();
       active = true;
-      if (reducedMotion) {
-        // Draw one gentle static snowfall frame for reduced-motion preference
-        drawFrame();
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        return;
-      }
-      drawFrame();
+      drawFrame(0);
     }
 
     function stop() {
@@ -256,7 +255,7 @@
           rafId = null;
         }
       } else if (!reducedMotion && !rafId) {
-        drawFrame();
+        drawFrame(0);
       }
     });
 
@@ -332,7 +331,7 @@
 
     // 1. Canvas snow (site-wide, non-blocking)
     const canvas = document.createElement("canvas");
-    canvas.id = "christmas-snow-canvas";
+    canvas.id = "sky";
     canvas.setAttribute("aria-hidden", "true");
     document.body.appendChild(canvas);
 
