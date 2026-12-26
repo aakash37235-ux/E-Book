@@ -1,7 +1,7 @@
 /*
  * Sample Book Catalog (Stage 1 Preview)
  * ------------------------------------
- * All 12 books, authors, descriptions, sample pages, prices, and seller names
+ * All 15 books, authors, descriptions, sample pages, prices, and seller names
  * (except Book #1, Akash Prabhu) are completely invented for this preview.
  * No real titles, authors, covers, or copied text are used.
  */
@@ -663,6 +663,159 @@ const STORE_BOOKS = [
           "The best part of clearing debt is not bragging about numbers. It is the quiet freedom to say yes to a weekend train trip, a skill course, or an unhurried evening without worrying about next month's bill.",
           "Give yourself patience, steady habits, and kindness along the way.",
           "A calm kitchen table builds a resilient future."
+        ]
+      }
+    ]
+  },
+  {
+    id: "b13",
+    title: "Milo and the Paper Moon",
+    author: "Anaya Fernandes",
+    category: "Children's books",
+    shelf: "new",
+    cover: "assets/covers/b13.svg",
+    mrp: 299,
+    price: 194,
+    discountPercent: 35,
+    pages: 32,
+    format: "PDF",
+    language: "English",
+    seller: {
+      name: "Little Lantern Books",
+      sellerId: null,
+      city: "Kochi, Kerala",
+      isNew: false,
+      badge: null,
+      rating: 4.8,
+      ratingCount: 163
+    },
+    description:
+      "A gentle picture story for ages 3-7. Every night Milo folds a paper moon and hangs it above his little house, until one evening the real moon goes missing from the sky. With his paper moon in hand, Milo tiptoes past sleeping rooftops to find out where the moon has gone. Big pictures, few words, and a soft ending to read before bed.",
+    samplePages: [
+      {
+        heading: "Picture Page 1 — Milo Finds a Folded Moon",
+        picture: "assets/pictures/b13-p1.svg",
+        body: [
+          "On the hill behind Milo's house, the night sky was so dark that even the crickets whispered. Milo opened his pocket and unfolded a small paper moon he had made that afternoon.",
+          "The paper moon glowed softly, like a lamp made of butter. Milo held it up high, and for a moment the whole hill looked like it was smiling back at him."
+        ]
+      },
+      {
+        heading: "Picture Page 2 — The Moon Follows Him Home",
+        picture: "assets/pictures/b13-p2.svg",
+        body: [
+          "Milo walked home past rooftops and sleepy lanterns. The real moon was nowhere to be seen, but his paper moon bobbed along beside him, lighting every step.",
+          "At his gate, Milo stopped. Somewhere above the chimneys, something silver winked at him — just once, like a secret."
+        ]
+      },
+      {
+        heading: "Picture Page 3 — A Sky Full of Paper Stars",
+        picture: "assets/pictures/b13-p3.svg",
+        body: [
+          "Milo folded a paper plane, placed his paper moon gently inside it, and let it fly. Up it went, past the rooftops, past the sleepy clouds.",
+          "And in the morning, when Milo woke up, the sky was full of tiny paper stars — and the real moon was back, shining brighter than ever."
+        ]
+      }
+    ]
+  },
+  {
+    id: "b14",
+    title: "The Elephant Who Painted Rainbows",
+    author: "Kiran Bhatt",
+    category: "Children's books",
+    shelf: "bestsellers",
+    cover: "assets/covers/b14.svg",
+    mrp: 349,
+    price: 227,
+    discountPercent: 35,
+    pages: 40,
+    format: "PDF",
+    language: "English",
+    seller: {
+      name: "Peacock Feather Press",
+      sellerId: null,
+      city: "Jaipur, Rajasthan",
+      isNew: false,
+      badge: null,
+      rating: 4.9,
+      ratingCount: 201
+    },
+    description:
+      "A bright animal picture book for ages 3-8. Nila the elephant loves colours, but her grey jungle feels dull after the monsoon. With a trunk full of paint and help from her animal friends, Nila paints the biggest rainbow the river has ever seen. Big pictures on every page, with a short, happy story to read aloud together.",
+    samplePages: [
+      {
+        heading: "Picture Page 1 — Nila Finds Her Colours",
+        picture: "assets/pictures/b14-p1.svg",
+        body: [
+          "Nila the elephant kept four paint pots under the big mango tree: red like chillies, yellow like marigolds, green like fresh leaves, and blue like the evening sky.",
+          "Every morning she dipped her trunk into a pot and painted one small thing — a stone, a leaf, a sleepy snail — just to see it smile."
+        ]
+      },
+      {
+        heading: "Picture Page 2 — A Rainbow Over the River",
+        picture: "assets/pictures/b14-p2.svg",
+        body: [
+          "One cloudy morning the river looked grey and sleepy. Nila lifted her trunk high and painted a great arc across the sky — red, orange, yellow, green and blue.",
+          "The river woke up at once. Fish jumped, frogs sang, and even the clouds stepped aside to let the rainbow shine."
+        ]
+      },
+      {
+        heading: "Picture Page 3 — Every Colour Has a Friend",
+        picture: "assets/pictures/b14-p3.svg",
+        body: [
+          "Under the rainbow, Nila's friends gathered — a red fox, a yellow duck, and a blue kingfisher. Each one picked a favourite colour and painted a little picture of their own.",
+          "From that day on, the jungle was never grey again. Every colour had a friend, and every friend had a colour."
+        ]
+      }
+    ]
+  },
+  {
+    id: "b15",
+    title: "Marina Morning: A Chennai Picture Walk",
+    author: "Divya Krishnan",
+    category: "Children's books",
+    shelf: "trending",
+    cover: "assets/covers/b15.svg",
+    mrp: 399,
+    price: 259,
+    discountPercent: 35,
+    pages: 36,
+    format: "PDF",
+    language: "English",
+    seller: {
+      name: "Marina Shore Books",
+      sellerId: null,
+      city: "Chennai, Tamil Nadu",
+      isNew: false,
+      badge: null,
+      rating: 4.7,
+      ratingCount: 98
+    },
+    description:
+      "A picture walk along Marina Beach in Chennai, for ages 4-9. Join two children and their grandmother on an early morning walk — fishing boats coming home, kites over the sand, filter coffee at a little stall, and the lighthouse winking as evening falls. Big pictures of Chennai on every page, with a short story to read aloud together.",
+    samplePages: [
+      {
+        heading: "Picture Page 1 — Sunrise on the Sand",
+        picture: "assets/pictures/b15-p1.svg",
+        body: [
+          "Before the city woke up, the sun rose over Marina Beach like a big orange laddu. Fishing boats bobbed home on the waves, and the sand was cool under bare feet.",
+          "Grandmother pointed at the lighthouse in the distance. 'That light has watched over Chennai for a hundred years,' she said. 'It never sleeps.'"
+        ]
+      },
+      {
+        heading: "Picture Page 2 — Kites, Filter Coffee and Seagulls",
+        picture: "assets/pictures/b15-p2.svg",
+        body: [
+          "By mid-morning the beach was full of kites — red ones, green ones, and one shaped like a fish. Seagulls swooped low, hoping for crumbs.",
+          "At a little stall, the coffee man poured filter coffee from high above the tumbler, making it frothy and sweet. 'One sip,' said Grandmother, 'and the whole morning tastes better.'"
+        ]
+      },
+      {
+        heading: "Picture Page 3 — The Lighthouse Winks Goodnight",
+        picture: "assets/pictures/b15-p3.svg",
+        body: [
+          "As evening fell, the lighthouse switched on its great golden eye. Its beam swept slowly across the sea, winking at every boat on its way home.",
+          "The children waved back at the light. 'Goodnight, Marina,' they whispered. 'See you tomorrow morning.'"
         ]
       }
     ]
