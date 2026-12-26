@@ -25,6 +25,7 @@ class Settings:
     smtp_user: str
     smtp_password: str
     smtp_from: str
+    resend_api_key: str
     razorpay_key_id: str
 
 
@@ -42,5 +43,6 @@ def load_settings() -> Settings:
         smtp_user=os.getenv("SMTP_USER", "").strip(),
         smtp_password=os.getenv("SMTP_PASSWORD", "").strip(),
         smtp_from=os.getenv("SMTP_FROM", "").strip(),
+        resend_api_key=os.getenv("RESEND_API_KEY", "").strip(),
         razorpay_key_id=os.getenv("RAZORPAY_KEY_ID", "").strip(),
     )

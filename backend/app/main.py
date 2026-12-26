@@ -30,7 +30,7 @@ from app.config import (
     load_settings,
 )
 from app.database import Base, create_app_engine, make_session_factory
-from app.email_service import send_password_reset_otp
+from app.email_service import is_email_configured, send_password_reset_otp
 from app.models import (
     Book,
     LibraryEntry,
@@ -246,7 +246,7 @@ def create_app(
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "service": "medhira-api"}
+        return {"status": "ok", "service": "medhira-api", "email_configured": is_email_configured(cfg)}
 
     @app.get("/api/payments/razorpay/status")
     def razorpay_status():
