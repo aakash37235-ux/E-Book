@@ -45,6 +45,7 @@ Rules for Antigravity:
 - Akash asked on 26 Dec 2026 for a change passcode button in Admin; assigned to Antigravity in Issue #13: https://github.com/aakash37235-ux/E-Book/issues/13
 - Akash asked on 26 Dec 2026 for seller and admin login with mobile number and email, with forgot-password reset using mobile/email; assigned to Antigravity in Issue #14: https://github.com/aakash37235-ux/E-Book/issues/14
 - Forgot-password reset is email only (reset link + OTP by email), no SMS, because SMS costs money. (26 Dec 2026, Issue #14.)
+- Antigravity update checked 26 Dec 2026 at 10:22 IST: Antigravity has finished all three open issues and posted three pull requests, none merged yet. PR #15 completes Issue #12, sellers can upload their own book cover (JPG, PNG or WebP, max 2 MB) and book PDF (max 10 MB) from their dashboard, stored in the browser's IndexedDB only, branch feature/upload-cover-pdf, head a2c4f089815175c9adaa74be16865b131ad9cc29. PR #16 completes Issue #13, Change passcode button in Admin for every signed-in seller, branch feature/change-passcode, head f4fee1ad327307d9082f92f931f7961265029fd4. PR #17 completes Issue #14, email or Seller ID login plus email-only forgot-password reset (reset link + 6-digit OTP, no SMS), branch feature/email-login-password-reset, head 75d0d391375b2727b79bbe935f4322cae805409f. All three are waiting for Muse review and Akash's approval before merging.
 
 ## The loop, every time
 
