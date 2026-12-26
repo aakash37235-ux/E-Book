@@ -760,6 +760,7 @@
       }
 
       function renderDashboard(seller) {
+        renderSiteFooter();
         dashEyebrow.textContent = "Seller ID: " + seller.sellerId + " · " + seller.city;
         dashTitle.textContent = seller.name + "'s Dashboard";
         dashSubtitle.textContent = "Showing only books, sample orders, and demo sales belonging to " + seller.sellerId + ".";
@@ -948,14 +949,22 @@
 
         const resetAllBtn = document.getElementById("reset-all-catalog-btn");
         if (resetAllBtn) {
-          resetAllBtn.addEventListener("click", function () {
-            if (!window.confirm("Reset only your own books (" + seller.sellerId + ") back to default?")) return;
+          resetAllBtn.addEventListener("click", async function () {
+            const confirmed = await showConfirmDialog({
+              title: "Reset your catalog changes?",
+              message: "Reset only your own books (" + seller.sellerId + ") back to default?",
+              confirmLabel: "Reset",
+              cancelLabel: "Cancel",
+              danger: true
+            });
+            if (!confirmed) return;
             const res = resetSellerCatalogChanges(seller.sellerId);
             if (!res.ok) {
               showToast(res.message);
               return;
             }
             showToast("Reset your catalog changes.");
+            renderSiteFooter();
             renderDashboard(seller);
           });
         }
@@ -976,6 +985,7 @@
               return;
             }
             showToast(currentlyHidden ? "Book is now visible on the store." : "Book hidden from the store.");
+            renderSiteFooter();
             renderDashboard(seller);
           });
         });
@@ -988,6 +998,7 @@
               return;
             }
             showToast("Book restored to original sample details.");
+            renderSiteFooter();
             renderDashboard(seller);
           });
         });
@@ -995,9 +1006,18 @@
         hydrateUploadedCovers(root);
 
         root.querySelectorAll(".delete-book-btn").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            if (!window.confirm("Delete this book from your dashboard?")) return;
+          btn.addEventListener("click", async function () {
             const id = btn.getAttribute("data-id");
+            const book = myBooks.find(function (b) { return b.id === id; });
+            const label = book ? '"' + book.title + '"' : "this book";
+            const confirmed = await showConfirmDialog({
+              title: "Delete book?",
+              message: "Delete " + label + " from your dashboard? Any uploaded cover or PDF for it will also be removed from this browser.",
+              confirmLabel: "Delete",
+              cancelLabel: "Cancel",
+              danger: true
+            });
+            if (!confirmed) return;
             const res = deleteCustomBook(id, seller.sellerId);
             if (!res.ok) {
               showToast(res.message);
@@ -1005,6 +1025,7 @@
             }
             deleteUploadedBookFiles(id);
             showToast("Deleted book.");
+            renderSiteFooter();
             renderDashboard(seller);
           });
         });

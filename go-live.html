@@ -173,8 +173,15 @@
         });
       }
 
-      resetBtn.addEventListener("click", function () {
-        if (!window.confirm("Clear all checklist tick marks in this browser?")) return;
+      resetBtn.addEventListener("click", async function () {
+        const confirmed = await showConfirmDialog({
+          title: "Reset checklist?",
+          message: "Clear all checklist tick marks in this browser?",
+          confirmLabel: "Clear",
+          cancelLabel: "Cancel",
+          danger: true
+        });
+        if (!confirmed) return;
         if (!writeJson(STORAGE_KEYS.goLiveChecks, {})) {
           showToast(STORAGE_BLOCKED_MESSAGE);
           return;

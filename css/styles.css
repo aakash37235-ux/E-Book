@@ -2341,5 +2341,43 @@ p {
   }
 }
 
+/* ---------- Custom In-Page Confirm Dialog (Issue #20) ---------- */
+.confirm-dialog {
+  max-width: 440px;
+  padding: 22px;
+}
+
+.confirm-dialog-title {
+  font-family: "Lora", Georgia, serif;
+  font-size: 1.25rem;
+  color: var(--ink);
+  margin: 0 0 8px;
+}
+
+.confirm-dialog-message {
+  font-size: 0.94rem;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+  margin: 0 0 20px;
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-danger {
+  background: #b42318;
+  color: #fff;
+  border-color: #b42318;
+}
+
+.btn-danger:hover {
+  background: #912018;
+  border-color: #912018;
+}
+
 
 

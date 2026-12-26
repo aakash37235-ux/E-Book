@@ -134,7 +134,16 @@ function renderSiteFooter() {
           '<li><a href="admin.html">Seller Dashboard</a></li>' +
           '<li><a href="go-live.html">Go-Live Checklist</a></li>' +
         '</ul>' +
-        '<p class="footer-note" style="margin-top: 10px;">All 12 sample books and seller ratings (except AKASH-001) are invented for preview.</p>' +
+        '<p class="footer-note" id="footer-book-count-note" style="margin-top: 10px;">' +
+          (function () {
+            const count = typeof getCatalogBooks === "function"
+              ? getCatalogBooks().length
+              : (typeof SAMPLE_BOOKS !== "undefined" ? SAMPLE_BOOKS.length : 12);
+            return count === 1
+              ? "This 1 sample book and seller ratings (except AKASH-001) are invented for preview."
+              : "All " + count + " sample books and seller ratings (except AKASH-001) are invented for preview.";
+          })() +
+        '</p>' +
       '</div>' +
     '</div>' +
     '<div class="footer-bottom">' +
@@ -212,4 +221,72 @@ function showToast(message) {
   window.__toastTimer = window.setTimeout(function () {
     toast.classList.remove("is-visible");
   }, 2600);
+}
+
+/* ---------- Custom In-Page Confirm Dialog (never uses native window.confirm) ---------- */
+
+function showConfirmDialog(options) {
+  const opts = options || {};
+  const title = opts.title || "Are you sure?";
+  const message = opts.message || "";
+  const confirmLabel = opts.confirmLabel || "Confirm";
+  const cancelLabel = opts.cancelLabel || "Cancel";
+  const isDanger = opts.danger !== false;
+
+  const existing = document.getElementById("store-confirm-backdrop");
+  if (existing) {
+    existing.remove();
+  }
+
+  return new Promise(function (resolve) {
+    let settled = false;
+    const prevFocus = document.activeElement;
+    const backdrop = document.createElement("div");
+    backdrop.id = "store-confirm-backdrop";
+    backdrop.className = "modal-backdrop is-open";
+    backdrop.setAttribute("role", "presentation");
+
+    backdrop.innerHTML =
+      '<div class="modal-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">' +
+        '<div class="confirm-dialog-body">' +
+          '<h2 class="confirm-dialog-title" id="confirm-dialog-title">' + escapeHtml(title) + '</h2>' +
+          '<p class="confirm-dialog-message" id="confirm-dialog-message">' + escapeHtml(message) + '</p>' +
+        '</div>' +
+        '<div class="confirm-dialog-actions">' +
+          '<button type="button" class="btn btn-secondary" id="confirm-dialog-cancel">' + escapeHtml(cancelLabel) + '</button>' +
+          '<button type="button" class="btn ' + (isDanger ? "btn-danger" : "btn-primary") + '" id="confirm-dialog-ok">' + escapeHtml(confirmLabel) + '</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(backdrop);
+
+    const cancelBtn = document.getElementById("confirm-dialog-cancel");
+    const okBtn = document.getElementById("confirm-dialog-ok");
+
+    function finish(result) {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener("keydown", onKeyDown);
+      backdrop.remove();
+      if (prevFocus && typeof prevFocus.focus === "function") {
+        prevFocus.focus();
+      }
+      resolve(result);
+    }
+
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
+    }
+
+    cancelBtn.addEventListener("click", function () { finish(false); });
+    okBtn.addEventListener("click", function () { finish(true); });
+    backdrop.addEventListener("click", function (e) {
+      if (e.target === backdrop) finish(false);
+    });
+    document.addEventListener("keydown", onKeyDown);
+    okBtn.focus();
+  });
 }
