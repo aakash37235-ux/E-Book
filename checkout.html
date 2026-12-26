@@ -43,6 +43,53 @@
       document.getElementById("warn-icon").innerHTML = getSvgIcon("shield");
 
       const root = document.getElementById("checkout-root");
+
+      function renderOrderConfirmation(order, extraWarn) {
+        const items = Array.isArray(order.items) && order.items.length > 0
+          ? order.items
+          : (order.bookIds || []).map(function (id) {
+              const found = getBookById(id);
+              return { title: found ? found.title : id, price: found ? found.price : 0 };
+            });
+        const totalAmt = typeof order.totalAmount === "number"
+          ? order.totalAmount
+          : items.reduce(function (sum, it) { return sum + (Number(it.price) || 0); }, 0);
+        const bookTitles = items.map(function (it) { return escapeHtml(it.title); }).join(", ");
+
+        renderSiteHeader("library");
+        root.innerHTML =
+          '<div class="confirm-card">' +
+            '<span class="sample-badge">Sample purchase complete</span>' +
+            '<h2 class="confirm-title">Added to My Library!</h2>' +
+            (extraWarn ? '<div class="form-message is-error" role="alert">' + escapeHtml(extraWarn) + '</div>' : '') +
+            '<p style="color: var(--ink-secondary); margin-bottom: 14px;">' +
+              'Thank you, <strong>' + escapeHtml(order.buyerName || "Reader") + '</strong>. ' +
+              'Order reference <strong>' + escapeHtml(order.orderId) + '</strong> ' +
+              '(demo total <strong>' + formatRupees(totalAmt) + '</strong>) ' +
+              'was recorded in your browser only. ' +
+              '<strong>No real payment was taken.</strong>' +
+            '</p>' +
+            '<div class="info-box">' +
+              '<strong>Saved books:</strong> ' + bookTitles +
+            '</div>' +
+            '<div class="detail-actions">' +
+              '<a href="library.html" class="btn btn-forest btn-lg" id="go-to-library-btn">Open My Library</a>' +
+              '<a href="index.html" class="btn btn-secondary btn-lg">Back to Store</a>' +
+            '</div>' +
+          '</div>';
+      }
+
+      const orderParam = new URLSearchParams(window.location.search).get("order");
+      if (orderParam) {
+        const savedOrder = getOrders().find(function (o) {
+          return o.orderId === orderParam;
+        });
+        if (savedOrder) {
+          renderOrderConfirmation(savedOrder, "");
+          return;
+        }
+      }
+
       const books = getCartIds().map(getBookById).filter(Boolean);
       const currentUser = getCurrentUser();
 
@@ -150,27 +197,21 @@
           return;
         }
         const cartCleared = clearCart();
-        renderSiteHeader("library");
+
+        // Update URL so reloading checkout.html keeps this order confirmation visible.
+        try {
+          window.history.replaceState(null, "", "checkout.html?order=" + encodeURIComponent(result.orderId));
+        } catch (err) {
+          // Safe fallback if running in a restricted context
+        }
 
         const extraWarn = result.warning || (!cartCleared ? "Book saved, but your cart could not be cleared in browser storage." : "");
-
-        root.innerHTML =
-          '<div class="confirm-card">' +
-            '<span class="sample-badge">Sample purchase complete</span>' +
-            '<h2 class="confirm-title">Added to My Library!</h2>' +
-            (extraWarn ? '<div class="form-message is-error" role="alert">' + escapeHtml(extraWarn) + '</div>' : '') +
-            '<p style="color: var(--ink-secondary); margin-bottom: 14px;">' +
-              'Thank you, <strong>' + escapeHtml(name) + '</strong>. Order reference <strong>' + escapeHtml(result.orderId) + '</strong> was recorded in your browser only. ' +
-              '<strong>No real payment was taken.</strong>' +
-            '</p>' +
-            '<div class="info-box">' +
-              '<strong>Saved books:</strong> ' + books.map(function (b) { return escapeHtml(b.title); }).join(", ") +
-            '</div>' +
-            '<div class="detail-actions">' +
-              '<a href="library.html" class="btn btn-forest btn-lg" id="go-to-library-btn">Open My Library</a>' +
-              '<a href="index.html" class="btn btn-secondary btn-lg">Back to Store</a>' +
-            '</div>' +
-          '</div>';
+        renderOrderConfirmation({
+          orderId: result.orderId,
+          buyerName: name,
+          items: books.map(function (b) { return { bookId: b.id, title: b.title, price: b.price }; }),
+          totalAmount: totalPrice
+        }, extraWarn);
       });
     })();
   </script>

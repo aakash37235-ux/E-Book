@@ -24,13 +24,13 @@
           <div class="hero-content">
             <p class="hero-eyebrow">Independent Indian E-Book Store</p>
             <h1 class="hero-title">Good reads for quiet mornings and curious minds.</h1>
-            <p class="hero-subtitle">Browse 12 original sample ebooks from independent Indian sellers — read 3 free sample pages before you add a book to your library.</p>
+            <p class="hero-subtitle" id="hero-subtitle">Browse 12 original sample ebooks from independent Indian sellers — read 3 free sample pages before you add a book to your library.</p>
             <div class="hero-actions">
               <a href="#trending" class="btn btn-primary btn-lg" id="hero-browse-btn">Browse E-Books</a>
               <a href="#categories" class="btn btn-secondary btn-lg" id="hero-categories-btn">Explore Categories</a>
             </div>
             <div class="hero-meta">
-              <span>12 Sample E-Books</span>
+              <span id="hero-book-count">12 Sample E-Books</span>
               <span>Instant Browser Library</span>
               <span>ePub &amp; PDF Formats</span>
             </div>
@@ -150,6 +150,18 @@
       const searchIconSlot = document.getElementById("search-icon-slot");
       if (searchIconSlot) searchIconSlot.innerHTML = getSvgIcon("search");
 
+      const liveBookCount = getCatalogBooks().length;
+      const heroSubtitle = document.getElementById("hero-subtitle");
+      const heroBookCount = document.getElementById("hero-book-count");
+      if (heroSubtitle) {
+        heroSubtitle.textContent =
+          "Browse " + liveBookCount + " original sample " + (liveBookCount === 1 ? "ebook" : "ebooks") +
+          " from independent Indian sellers — read 3 free sample pages before you add a book to your library.";
+      }
+      if (heroBookCount) {
+        heroBookCount.textContent = liveBookCount + " Sample " + (liveBookCount === 1 ? "E-Book" : "E-Books");
+      }
+
       function renderShelf(shelfKey, targetId, countId) {
         const container = document.getElementById(targetId);
         const countEl = document.getElementById(countId);
@@ -251,7 +263,7 @@
           filteredGrid.innerHTML =
             '<div class="empty-state" style="grid-column: 1 / -1; margin-bottom: 0;">' +
               '<h2>No matching ebooks found</h2>' +
-              '<p>Try a simpler word or clear the filter to browse all 12 sample books.</p>' +
+              '<p>Try a simpler word or clear the filter to browse all ' + liveBookCount + ' sample ' + (liveBookCount === 1 ? 'book' : 'books') + '.</p>' +
             '</div>';
         } else {
           filteredGrid.innerHTML = matches.map(renderBookCardHtml).join("");
