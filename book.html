@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Book Details — Medhira E-Book Store</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <meta name="description" content="Read 3 free sample pages, view seller details, format, and rupee pricing on Medhira E-Book Store.">
+  <meta name="description" content="Read 3 free sample pages, view seller details, format (ePub or PDF), page count, and INR pricing on Medhira — an independent Indian e-book store.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -15,6 +15,18 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Medhira">
+  <link rel="canonical" href="https://e-book-one-sigma.vercel.app/book.html">
+  <meta property="og:type" content="book">
+  <meta property="og:site_name" content="Medhira E-Book Store">
+  <meta property="og:locale" content="en_IN">
+  <meta property="og:title" content="Book Details — Medhira E-Book Store">
+  <meta property="og:description" content="Read 3 free sample pages, view seller details, format (ePub or PDF), page count, and INR pricing on Medhira — an independent Indian e-book store.">
+  <meta property="og:url" content="https://e-book-one-sigma.vercel.app/book.html">
+  <meta property="og:image" content="https://e-book-one-sigma.vercel.app/assets/hero-banner.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Book Details — Medhira E-Book Store">
+  <meta name="twitter:description" content="Read 3 free sample pages, view seller details, format (ePub or PDF), page count, and INR pricing on Medhira — an independent Indian e-book store.">
+  <meta name="twitter:image" content="https://e-book-one-sigma.vercel.app/assets/hero-banner.jpg">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -48,7 +60,21 @@
       const detailRoot = document.getElementById("book-detail-root");
       const readerRoot = document.getElementById("sample-reader-root");
 
+      function setMetaTag(selector, attr, value) {
+        let el = document.querySelector(selector);
+        if (!el) return;
+        el.setAttribute(attr, value);
+      }
+
       if (!book) {
+        document.title = "Book Not Found — Medhira E-Book Store";
+        let robotsMeta = document.querySelector('meta[name="robots"]');
+        if (!robotsMeta) {
+          robotsMeta = document.createElement("meta");
+          robotsMeta.setAttribute("name", "robots");
+          document.head.appendChild(robotsMeta);
+        }
+        robotsMeta.setAttribute("content", "noindex, follow");
         breadcrumbEl.innerHTML = '<a href="index.html">Home</a> <span>/</span> <span>Book not found</span>';
         detailRoot.innerHTML =
           '<div class="empty-state">' +
@@ -59,7 +85,63 @@
         return;
       }
 
-      document.title = book.title + " — Medhira E-Book Store";
+      const siteOrigin = "https://e-book-one-sigma.vercel.app";
+      const canonicalUrl = siteOrigin + "/book.html?id=" + encodeURIComponent(book.id);
+      const bookDesc = (book.title + " by " + book.author + " — " + (book.description || "")).replace(/\s+/g, " ").trim().slice(0, 158);
+      const bookImage = /^https?:\/\//i.test(book.cover || "")
+        ? book.cover
+        : siteOrigin + "/" + String(book.cover || "assets/hero-banner.jpg").replace(/^\/+/, "");
+      const pageTitle = book.title + " — Medhira E-Book Store";
+
+      document.title = pageTitle;
+      setMetaTag('link[rel="canonical"]', "href", canonicalUrl);
+      setMetaTag('meta[name="description"]', "content", bookDesc);
+      setMetaTag('meta[property="og:title"]', "content", pageTitle);
+      setMetaTag('meta[property="og:description"]', "content", bookDesc);
+      setMetaTag('meta[property="og:url"]', "content", canonicalUrl);
+      if (!/^data:/i.test(bookImage)) {
+        setMetaTag('meta[property="og:image"]', "content", bookImage);
+        setMetaTag('meta[name="twitter:image"]', "content", bookImage);
+      }
+      setMetaTag('meta[name="twitter:title"]', "content", pageTitle);
+      setMetaTag('meta[name="twitter:description"]', "content", bookDesc);
+
+      const ldScript = document.createElement("script");
+      ldScript.type = "application/ld+json";
+      ldScript.textContent = JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Book",
+            "name": book.title,
+            "author": { "@type": "Person", "name": book.author },
+            "description": book.description || bookDesc,
+            "genre": book.category,
+            "numberOfPages": Number(book.pages) || undefined,
+            "bookFormat": "https://schema.org/EBook",
+            "image": !/^data:/i.test(bookImage) ? bookImage : undefined,
+            "url": canonicalUrl,
+            "offers": {
+              "@type": "Offer",
+              "priceCurrency": "INR",
+              "price": String(Number(book.price) || 0),
+              "availability": "https://schema.org/InStock",
+              "url": canonicalUrl,
+              "seller": { "@type": "Organization", "name": book.seller.name }
+            }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": siteOrigin + "/" },
+              { "@type": "ListItem", "position": 2, "name": book.category, "item": siteOrigin + "/#categories" },
+              { "@type": "ListItem", "position": 3, "name": book.title, "item": canonicalUrl }
+            ]
+          }
+        ]
+      });
+      document.head.appendChild(ldScript);
+
       const savings = Math.max(0, book.mrp - book.price);
       const owned = isBookInLibrary(book.id);
       const inCart = getCartIds().indexOf(book.id) !== -1;
