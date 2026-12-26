@@ -287,6 +287,7 @@
               '<span class="reader-page-indicator" id="sample-indicator">Sample Page ' + (currentSampleIdx + 1) + ' of ' + total + '</span>' +
             '</div>' +
             '<div class="reader-paper">' +
+              (page.picture ? '<img class="reader-picture" src="' + escapeHtml(page.picture) + '" alt="Picture for ' + escapeHtml(page.heading) + '">' : '') +
               '<h3 class="reader-heading">' + escapeHtml(page.heading) + '</h3>' +
               '<div class="reader-body">' +
                 page.body.map(function (paragraph) {
