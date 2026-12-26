@@ -849,6 +849,56 @@ function signInSeller(sellerId, password) {
   return { ok: true, seller: Object.assign({}, seller, { isOwner: false }) };
 }
 
+function changeSellerPasscode(sellerId, currentPasscode, newPasscode, confirmPasscode) {
+  const cleanId = String(sellerId || "").trim().toUpperCase();
+  const current = String(currentPasscode || "");
+  const next = String(newPasscode || "");
+  const confirm = String(confirmPasscode || "");
+
+  if (!cleanId) {
+    return { ok: false, message: "Please sign in first before changing your passcode." };
+  }
+  if (!current || !next || !confirm) {
+    return { ok: false, message: "Please fill in your current passcode, new passcode, and confirmation." };
+  }
+  if (next.length < 6) {
+    return { ok: false, message: "Your new passcode must be at least 6 characters long. Nothing was changed." };
+  }
+  if (next !== confirm) {
+    return { ok: false, message: "The two new passcodes do not match. Nothing was changed." };
+  }
+
+  if (cleanId === ADMIN_SELLER_ID) {
+    if (!isAdminPinSet()) {
+      return { ok: false, message: "No passcode is saved for AKASH-001 in this browser yet." };
+    }
+    const savedPin = readJson(STORAGE_KEYS.adminPin, "");
+    if (current !== savedPin) {
+      return { ok: false, message: "Your current passcode is incorrect. Nothing was changed." };
+    }
+    if (!writeJson(STORAGE_KEYS.adminPin, next)) {
+      return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+    }
+    return { ok: true, message: "Passcode updated for AKASH-001 in this browser." };
+  }
+
+  const sellers = getRegisteredSellers();
+  const idx = sellers.findIndex(function (s) {
+    return String(s.sellerId).toUpperCase() === cleanId;
+  });
+  if (idx === -1) {
+    return { ok: false, message: "Seller account not found in this browser. Nothing was changed." };
+  }
+  if (sellers[idx].password !== current) {
+    return { ok: false, message: "Your current passcode is incorrect. Nothing was changed." };
+  }
+  sellers[idx].password = next;
+  if (!writeJson(STORAGE_KEYS.sellers, sellers)) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
+  return { ok: true, message: "Passcode updated for " + cleanId + " in this browser." };
+}
+
 function lockAdmin() {
   const ok1 = writeJson(STORAGE_KEYS.adminUnlocked, false);
   const ok2 = writeJson(STORAGE_KEYS.activeSellerId, null);
