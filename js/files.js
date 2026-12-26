@@ -122,6 +122,108 @@ function getUploadedBookPdf(bookId) {
   return getStoredFile("pdf:" + bookId);
 }
 
+const MAX_SAMPLE_PDF_PAGES = 3;
+
+function saveUploadedBookSamplePdf(bookId, blob) {
+  return putStoredFile("samplePdf:" + bookId, blob);
+}
+
+function getUploadedBookSamplePdf(bookId) {
+  return getStoredFile("samplePdf:" + bookId);
+}
+
+function extractSamplePdf(pdfBlob, maxPages) {
+  const limit = Number(maxPages) || MAX_SAMPLE_PDF_PAGES;
+  if (!window.PDFLib || !window.PDFLib.PDFDocument) {
+    return Promise.resolve({
+      ok: false,
+      message: "PDF sample extractor is unavailable, so the full PDF will not be shown publicly."
+    });
+  }
+  return pdfBlob.arrayBuffer().then(function (buf) {
+    return window.PDFLib.PDFDocument.load(buf);
+  }).then(function (srcDoc) {
+    const totalPages = srcDoc.getPageCount();
+    if (!totalPages || totalPages < 1) {
+      return { ok: false, message: "This PDF has no readable pages." };
+    }
+    const sampleCount = Math.min(limit, totalPages);
+    return window.PDFLib.PDFDocument.create().then(function (outDoc) {
+      const indices = [];
+      for (let i = 0; i < sampleCount; i++) {
+        indices.push(i);
+      }
+      return outDoc.copyPages(srcDoc, indices).then(function (copiedPages) {
+        copiedPages.forEach(function (page) {
+          outDoc.addPage(page);
+        });
+        return outDoc.save().then(function (outBytes) {
+          const sampleBlob = new Blob([outBytes], { type: "application/pdf" });
+          return {
+            ok: true,
+            blob: sampleBlob,
+            totalPages: totalPages,
+            samplePageCount: sampleCount,
+            size: sampleBlob.size
+          };
+        });
+      });
+    });
+  }).catch(function (err) {
+    return {
+      ok: false,
+      message: err && err.message ? err.message : "Could not extract the first 3 sample pages from this PDF."
+    };
+  });
+}
+
+function getOrCreateSamplePdf(bookId) {
+  return getUploadedBookSamplePdf(bookId).then(function (sampleBlob) {
+    if (sampleBlob) {
+      if (window.PDFLib && window.PDFLib.PDFDocument) {
+        return sampleBlob.arrayBuffer().then(function (buf) {
+          return window.PDFLib.PDFDocument.load(buf);
+        }).then(function (doc) {
+          const count = Math.min(MAX_SAMPLE_PDF_PAGES, doc.getPageCount());
+          if (doc.getPageCount() > MAX_SAMPLE_PDF_PAGES) {
+            // Defense-in-depth: never return more than 3 pages even if an old record had more
+            return extractSamplePdf(sampleBlob, MAX_SAMPLE_PDF_PAGES).then(function (trimmed) {
+              if (!trimmed.ok) return trimmed;
+              return saveUploadedBookSamplePdf(bookId, trimmed.blob).then(function () {
+                return trimmed;
+              });
+            });
+          }
+          return { ok: true, blob: sampleBlob, samplePageCount: Math.max(1, count), size: sampleBlob.size };
+        }).catch(function () {
+          return { ok: false, message: "Stored sample PDF could not be read." };
+        });
+      }
+      return { ok: true, blob: sampleBlob, samplePageCount: MAX_SAMPLE_PDF_PAGES, size: sampleBlob.size };
+    }
+
+    // Legacy book uploaded before Issue #18: build a 3-page extract from the full PDF.
+    // IMPORTANT: Never return the full PDF blob from this function!
+    return getUploadedBookPdf(bookId).then(function (fullBlob) {
+      if (!fullBlob) {
+        return { ok: false, notFound: true, message: "No uploaded PDF found in this browser." };
+      }
+      return extractSamplePdf(fullBlob, MAX_SAMPLE_PDF_PAGES).then(function (extracted) {
+        if (!extracted.ok) {
+          return extracted;
+        }
+        return saveUploadedBookSamplePdf(bookId, extracted.blob).then(function () {
+          return extracted;
+        }).catch(function () {
+          return extracted;
+        });
+      });
+    });
+  }).catch(function () {
+    return { ok: false, message: "Could not read sample PDF from browser storage." };
+  });
+}
+
 function deleteUploadedBookFiles(bookId) {
   if (__activeObjectUrls["cover:" + bookId]) {
     URL.revokeObjectURL(__activeObjectUrls["cover:" + bookId]);
@@ -129,7 +231,8 @@ function deleteUploadedBookFiles(bookId) {
   }
   return Promise.all([
     deleteStoredFile("cover:" + bookId),
-    deleteStoredFile("pdf:" + bookId)
+    deleteStoredFile("pdf:" + bookId),
+    deleteStoredFile("samplePdf:" + bookId)
   ]);
 }
 

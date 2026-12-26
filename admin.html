@@ -55,6 +55,7 @@
 
   <script src="data/books.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/vendor/pdf-lib.min.js"></script>
   <script src="js/files.js"></script>
   <script src="js/common.js"></script>
   <script>
@@ -1169,6 +1170,10 @@
               }
               if (validatedPdf) {
                 await saveUploadedBookPdf(bookId, validatedPdf.blob);
+                const sampleRes = await extractSamplePdf(validatedPdf.blob, MAX_SAMPLE_PDF_PAGES);
+                if (sampleRes.ok) {
+                  await saveUploadedBookSamplePdf(bookId, sampleRes.blob);
+                }
               }
             } catch (storageErr) {
               await deleteUploadedBookFiles(bookId);

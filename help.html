@@ -22,7 +22,7 @@
     </div>
 
     <div class="info-box">
-      <strong>Stage 1 Preview Note:</strong> All 12 books are invented sample ebooks. Checkout takes <strong>no real money</strong>, and accounts and bought books are saved inside your browser only.
+      <strong>Stage 1 Preview Note:</strong> <span id="help-book-count-text">All 12 books are invented sample ebooks.</span> Checkout takes <strong>no real money</strong>, and accounts and bought books are saved inside your browser only.
     </div>
 
     <!-- How to Buy & How to Read -->
@@ -141,6 +141,14 @@
       renderSiteHeader("help");
       renderSiteFooter();
       document.getElementById("contact-warn-icon").innerHTML = getSvgIcon("shield");
+
+      const liveCount = getCatalogBooks().length;
+      const countTextEl = document.getElementById("help-book-count-text");
+      if (countTextEl) {
+        countTextEl.textContent = liveCount === 1
+          ? "This 1 book is an invented sample ebook."
+          : "All " + liveCount + " books are invented sample ebooks.";
+      }
 
       const feedbackEl = document.getElementById("contact-feedback");
       const form = document.getElementById("contact-form");

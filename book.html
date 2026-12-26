@@ -24,6 +24,7 @@
 
   <script src="data/books.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/vendor/pdf-lib.min.js"></script>
   <script src="js/files.js"></script>
   <script src="js/common.js"></script>
   <script>
@@ -197,12 +198,17 @@
         }
       });
 
-      function renderPdfSamplePreview(pdfBlob) {
+      function renderPdfSamplePreview(sampleBlob, samplePageCount) {
+        const count = Math.max(1, Math.min(3, Number(samplePageCount) || 3));
+        const maxIdx = count - 1;
+        if (currentSampleIdx > maxIdx) currentSampleIdx = maxIdx;
         if (!samplePdfUrl) {
-          samplePdfUrl = URL.createObjectURL(pdfBlob);
+          samplePdfUrl = URL.createObjectURL(sampleBlob);
         }
         const pageNum = currentSampleIdx + 1;
-        const dotsHtml = [0, 1, 2].map(function (idx) {
+        const pageIndexes = [];
+        for (let i = 0; i < count; i++) pageIndexes.push(i);
+        const dotsHtml = pageIndexes.map(function (idx) {
           return (
             '<button type="button" class="reader-dot' + (idx === currentSampleIdx ? " is-active" : "") + '" ' +
               'aria-label="Go to sample page ' + (idx + 1) + '" data-page="' + idx + '"></button>'
@@ -212,50 +218,50 @@
         readerRoot.innerHTML =
           '<div class="section-header" style="margin-bottom: 14px;">' +
             '<div>' +
-              '<h2 class="section-title">Free Sample Pages (Uploaded PDF)</h2>' +
-              '<p class="section-desc">Preview the first 3 pages of the seller\'s uploaded PDF (' + escapeHtml(book.pdfFileName || "ebook.pdf") + ' · ' + formatFileSize(pdfBlob.size) + ').</p>' +
+              '<h2 class="section-title">Free Sample Pages (PDF Extract)</h2>' +
+              '<p class="section-desc">Only the first ' + count + (count === 1 ? " page is" : " pages are") + ' included in this public sample file (' + formatFileSize(sampleBlob.size) + '). Buy the book to unlock the full PDF in My Library.</p>' +
             '</div>' +
           '</div>' +
           '<div class="reader-card" style="max-width: 900px;">' +
             '<div class="reader-top">' +
               '<span class="reader-title">' + escapeHtml(book.title) + '</span>' +
-              '<span class="reader-page-indicator" id="sample-indicator">Sample Page ' + pageNum + ' of 3</span>' +
+              '<span class="reader-page-indicator" id="sample-indicator">Sample Page ' + pageNum + ' of ' + count + '</span>' +
             '</div>' +
             '<div class="pdf-viewer-wrap">' +
               '<iframe src="' + samplePdfUrl + '#toolbar=0&navpanes=0&page=' + pageNum + '" class="pdf-viewer-frame" id="sample-pdf-frame" title="Sample PDF preview for ' + escapeHtml(book.title) + '"></iframe>' +
               '<div class="pdf-toolbar-note">' +
-                '<span>On some mobile browsers, tap the button to open the PDF directly.</span>' +
+                '<span>This preview file contains only the first ' + count + (count === 1 ? " page" : " pages") + '. Buy the book to read the full PDF.</span>' +
                 '<a href="' + samplePdfUrl + '#page=' + pageNum + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" id="sample-pdf-open-btn">Open PDF Preview</a>' +
               '</div>' +
             '</div>' +
             '<div class="reader-controls">' +
               '<button type="button" class="btn btn-secondary" id="sample-prev-btn"' + (currentSampleIdx === 0 ? " disabled" : "") + '>Previous</button>' +
               '<div class="reader-dots" aria-label="Sample page indicators">' + dotsHtml + '</div>' +
-              '<button type="button" class="btn btn-primary" id="sample-next-btn"' + (currentSampleIdx === 2 ? " disabled" : "") + '>Next</button>' +
+              '<button type="button" class="btn btn-primary" id="sample-next-btn"' + (currentSampleIdx === maxIdx ? " disabled" : "") + '>Next</button>' +
             '</div>' +
           '</div>';
 
         document.getElementById("sample-prev-btn").addEventListener("click", function () {
           if (currentSampleIdx > 0) {
             currentSampleIdx -= 1;
-            renderPdfSamplePreview(pdfBlob);
+            renderPdfSamplePreview(sampleBlob, count);
           }
         });
         document.getElementById("sample-next-btn").addEventListener("click", function () {
-          if (currentSampleIdx < 2) {
+          if (currentSampleIdx < maxIdx) {
             currentSampleIdx += 1;
-            renderPdfSamplePreview(pdfBlob);
+            renderPdfSamplePreview(sampleBlob, count);
           }
         });
         readerRoot.querySelectorAll(".reader-dot").forEach(function (dot) {
           dot.addEventListener("click", function () {
             currentSampleIdx = Number(dot.getAttribute("data-page")) || 0;
-            renderPdfSamplePreview(pdfBlob);
+            renderPdfSamplePreview(sampleBlob, count);
           });
         });
       }
 
-      function renderSampleReader() {
+      function renderSampleReader(noteText) {
         const total = book.samplePages.length;
         const page = book.samplePages[currentSampleIdx];
 
@@ -270,7 +276,7 @@
           '<div class="section-header" style="margin-bottom: 14px;">' +
             '<div>' +
               '<h2 class="section-title">Free Sample Pages</h2>' +
-              '<p class="section-desc">Read ' + total + ' free preview pages before buying.</p>' +
+              '<p class="section-desc">' + escapeHtml(noteText || ("Read " + total + " free preview pages before buying.")) + '</p>' +
             '</div>' +
           '</div>' +
           '<div class="reader-card">' +
@@ -296,34 +302,34 @@
         document.getElementById("sample-prev-btn").addEventListener("click", function () {
           if (currentSampleIdx > 0) {
             currentSampleIdx -= 1;
-            renderSampleReader();
+            renderSampleReader(noteText);
           }
         });
 
         document.getElementById("sample-next-btn").addEventListener("click", function () {
           if (currentSampleIdx < total - 1) {
             currentSampleIdx += 1;
-            renderSampleReader();
+            renderSampleReader(noteText);
           }
         });
 
         readerRoot.querySelectorAll(".reader-dot").forEach(function (dot) {
           dot.addEventListener("click", function () {
             currentSampleIdx = Number(dot.getAttribute("data-page")) || 0;
-            renderSampleReader();
+            renderSampleReader(noteText);
           });
         });
       }
 
       if (book.hasUploadedPdf) {
-        getUploadedBookPdf(book.id).then(function (pdfBlob) {
-          if (pdfBlob) {
-            renderPdfSamplePreview(pdfBlob);
+        getOrCreateSamplePdf(book.id).then(function (res) {
+          if (res && res.ok && res.blob) {
+            renderPdfSamplePreview(res.blob, res.samplePageCount);
           } else {
-            renderSampleReader();
+            renderSampleReader("Could not build a 3-page PDF sample extract for this file, so text preview is shown to keep the full PDF private for buyers.");
           }
         }).catch(function () {
-          renderSampleReader();
+          renderSampleReader("Could not build a 3-page PDF sample extract for this file, so text preview is shown to keep the full PDF private for buyers.");
         });
       } else {
         renderSampleReader();
