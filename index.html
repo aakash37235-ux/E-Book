@@ -2,24 +2,31 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Medhira — Indian E-Book Store (Stage 1 Preview)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Cpath d='M9 22.5A2.2 2.2 0 0 1 11.2 20.3H23V8H11.2A2.2 2.2 0 0 0 9 10.2z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
   <meta name="description" content="Discover original sample ebooks across Fiction, Business/Money, Self-Help, Children's books, and Regional language books from independent Indian sellers.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Noto+Sans:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#b84a27">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Medhira">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
   <header class="site-header" id="site-header"></header>
 
-  <main>
+  <main id="main-content">
     <!-- 1. Top Hero Banner -->
     <section class="hero-section" aria-label="Featured bookstore banner">
       <div class="container">
         <div class="hero-card">
-          <img src="assets/hero-banner.jpg" alt="Warm sunlit Indian reading corner with stacked books and a cup of chai" class="hero-bg-img">
+          <img src="assets/hero-banner.jpg" alt="Warm sunlit Indian reading corner with stacked books and a cup of chai" width="1344" height="756" fetchpriority="high" decoding="async" class="hero-bg-img">
           <div class="hero-scrim" aria-hidden="true"></div>
           <div class="hero-content">
             <p class="hero-eyebrow">Independent Indian E-Book Store</p>
@@ -44,7 +51,7 @@
             type="search"
             id="book-search-input"
             class="search-input"
-            placeholder="Search by book title, author, seller, or city..."
+            placeholder="Search by book title, author, seller, or city…"
             aria-label="Search ebooks"
           >
           <button type="button" class="btn btn-ghost" id="clear-search-btn" hidden>Clear</button>
