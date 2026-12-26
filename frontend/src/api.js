@@ -1,4 +1,14 @@
-/* Thin fetch helper sending HttpOnly session cookies automatically */
+/* Thin fetch helper sending HttpOnly session cookies automatically.
+ * Leave VITE_API_BASE_URL empty in local dev (Vite proxy forwards /api -> 127.0.0.1:8000).
+ * In production, prefer Vercel same-origin /api rewrites or set VITE_API_BASE_URL.
+ */
+const API_BASE = String(import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+
+export function apiUrl(path) {
+  if (!path || /^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}${path.startsWith("/") ? path : "/" + path}`;
+}
+
 export async function apiRequest(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   let body = options.body;
@@ -6,7 +16,7 @@ export async function apiRequest(path, options = {}) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(body);
   }
-  const resp = await fetch(path, {
+  const resp = await fetch(apiUrl(path), {
     ...options,
     headers,
     body,
