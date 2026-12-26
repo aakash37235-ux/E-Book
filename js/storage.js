@@ -1121,10 +1121,15 @@ function requestEmailPasswordReset(email) {
     }
   }
 
+  const neutralMessage =
+    "If an account exists for this email, a reset link and 6-digit OTP would be sent by email. " +
+    "For security, Medhira never shows an OTP or reset link on screen (real email delivery requires the backend server).";
+
   if (!targetType) {
     return {
-      ok: false,
-      message: "No seller, admin, or reader account with that email was found in this browser. (If you are AKASH-001, sign in and add your recovery email first.)"
+      ok: true,
+      email: cleanEmail,
+      message: neutralMessage
     };
   }
 
@@ -1157,10 +1162,8 @@ function requestEmailPasswordReset(email) {
   return {
     ok: true,
     email: cleanEmail,
-    otp: otp,
-    token: token,
     expiresAt: expiresAt,
-    targetLabel: targetLabel
+    message: neutralMessage
   };
 }
 

@@ -171,17 +171,12 @@
         if (gateMode === "forgot") {
           let previewHtml = "";
           if (pendingResetPreview) {
-            const resetUrl = "admin.html?resetToken=" + encodeURIComponent(pendingResetPreview.token) +
-              "&email=" + encodeURIComponent(pendingResetPreview.email);
             previewHtml =
-              '<div class="warning-box" id="demo-email-preview" style="margin-top: 18px; margin-bottom: 0;" role="status">' +
+              '<div class="info-box" id="reset-email-notice" style="margin-top: 18px; margin-bottom: 0;" role="status">' +
                 '<div>' +
-                  '<strong>Demo preview only — no real email or SMS was sent.</strong>' +
-                  '<p style="margin: 6px 0; font-size: 0.88rem;">In the live store, this link and OTP will be emailed to <strong>' + escapeHtml(pendingResetPreview.email) + '</strong> (email only — no SMS costs).</p>' +
-                  '<p style="margin: 8px 0 4px; font-size: 0.88rem;"><strong>Account:</strong> ' + escapeHtml(pendingResetPreview.targetLabel) + '</p>' +
-                  '<p style="margin: 4px 0; font-size: 0.95rem;"><strong>Demo Email OTP:</strong> <code id="demo-otp-code" style="font-size: 1.05rem; font-weight: 800; letter-spacing: 0.12em;">' + escapeHtml(pendingResetPreview.otp) + '</code></p>' +
-                  '<p style="margin: 6px 0 12px; font-size: 0.84rem; word-break: break-all;"><strong>Demo Reset Link:</strong> <a id="demo-reset-link" href="' + escapeHtml(resetUrl) + '" style="text-decoration: underline; font-weight: 700;">' + escapeHtml(resetUrl) + '</a></p>' +
-                  '<button type="button" class="btn btn-primary btn-sm" id="proceed-to-reset-btn">Enter Email OTP &amp; Reset Password</button>' +
+                  '<strong>Reset request recorded (email delivery only — no SMS).</strong>' +
+                  '<p style="margin: 6px 0 12px; font-size: 0.88rem;">' + escapeHtml(pendingResetPreview.message || "For security, Medhira never shows an OTP or reset link on screen. Real email delivery requires the backend server.") + '</p>' +
+                  '<button type="button" class="btn btn-secondary btn-sm" id="proceed-to-reset-btn">I Already Have an Email OTP</button>' +
                 '</div>' +
               '</div>';
           }
@@ -190,14 +185,14 @@
             '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
               '<div class="panel">' +
                 '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Forgot Password? (Email Only)</h2>' +
-                '<p class="section-desc" style="margin-bottom: 18px;">Enter your registered email address to get a reset link and a 6-digit OTP by email. <strong>No SMS is used.</strong></p>' +
+                '<p class="section-desc" style="margin-bottom: 18px;">Enter your registered email address to request a reset link and 6-digit OTP by email. For security, Medhira never shows an OTP or reset link on screen, and <strong>no SMS is used.</strong></p>' +
                 '<div id="forgot-form-error">' + (gateError ? '<div class="form-message is-error" role="alert">' + escapeHtml(gateError) + '</div>' : '') + '</div>' +
                 '<form id="forgot-password-form" novalidate>' +
                   '<div class="form-group">' +
                     '<label class="form-label" for="fp-email">Registered Email Address</label>' +
                     '<input class="form-input" type="email" id="fp-email" autocomplete="email" spellcheck="false" placeholder="e.g. priya@example.com" value="' + escapeHtml(resetEmailValue) + '" required>' +
                   '</div>' +
-                  '<button type="submit" class="btn btn-primary btn-lg btn-block" id="fp-send-btn">Send Demo Reset Link &amp; Email OTP</button>' +
+                  '<button type="submit" class="btn btn-primary btn-lg btn-block" id="fp-send-btn">Request Password Reset Email</button>' +
                 '</form>' +
                 previewHtml +
                 '<button type="button" class="btn btn-ghost btn-block" id="back-to-signin-btn" style="margin-top: 14px;">Back to Seller Sign In</button>' +
@@ -216,7 +211,7 @@
           if (proceedBtn && pendingResetPreview) {
             proceedBtn.addEventListener("click", function () {
               resetEmailValue = pendingResetPreview.email;
-              resetLinkToken = pendingResetPreview.token;
+              resetLinkToken = "";
               gateError = "";
               gateMode = "reset";
               renderGate();
@@ -247,7 +242,7 @@
             '<div class="narrow-wrap" style="padding-bottom: 24px;">' +
               '<div class="panel">' +
                 '<h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 6px;">Reset Password with Email OTP</h2>' +
-                '<p class="section-desc" style="margin-bottom: 14px;">Demo preview only — enter the 6-digit OTP from the demo email preview and choose a new password (at least 6 characters). Wrong codes will never change your password.</p>' +
+                '<p class="section-desc" style="margin-bottom: 14px;">Enter the 6-digit OTP sent to your email and choose a new password (at least 6 characters). Wrong codes will never change your password.</p>' +
                 (linkCheck && linkCheck.ok
                   ? '<div class="form-message is-success" style="margin-bottom: 14px;">Reset link verified for <strong>' + escapeHtml(resetEmailValue) + '</strong>. Enter your 6-digit email OTP to confirm.</div>'
                   : '') +
