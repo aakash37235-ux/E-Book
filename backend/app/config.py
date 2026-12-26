@@ -11,6 +11,7 @@ SESSION_TTL_DAYS = 14
 OTP_TTL_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
 COMMISSION_RATE = 0.20  # Medhira keeps 20%, seller keeps 80%
+MIN_OWNER_SETUP_KEY_LEN = 16
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class Settings:
     smtp_password: str
     smtp_from: str
     razorpay_key_id: str
+    app_env: str = "development"
 
 
 def load_settings() -> Settings:
@@ -43,4 +45,5 @@ def load_settings() -> Settings:
         smtp_password=os.getenv("SMTP_PASSWORD", "").strip(),
         smtp_from=os.getenv("SMTP_FROM", "").strip(),
         razorpay_key_id=os.getenv("RAZORPAY_KEY_ID", "").strip(),
+        app_env=os.getenv("APP_ENV", "development").strip().lower(),
     )

@@ -45,7 +45,7 @@ def test_phase3_cover_seller_reviews_and_owner_moderation(env3):
     # Owner setup-status starts false, flips true after setup (never leaks email!)
     st0 = owner.get("/api/owner/setup-status")
     assert st0.status_code == 200
-    assert st0.json() == {"configured": False, "requires_setup_key": False}
+    assert st0.json() == {"configured": False, "requires_setup_key": False, "setup_allowed": True}
 
     assert owner.post("/api/owner/setup", json={"email": "owner-p3@example.com", "password": "throwaway-owner-123"}).status_code == 201
     st1 = owner.get("/api/owner/setup-status")
