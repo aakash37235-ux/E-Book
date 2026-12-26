@@ -73,3 +73,4 @@ Rules for Antigravity:
 - Never let two AIs edit the same file at the same time. One builder, one reviewer, one writer.
 - Secret keys never go into GitHub. Payment and database keys go in the hosting settings only.
 - Only books Akash owns, or sellers gave written permission to sell, go in the store.
+- Akash asked on 26 Dec 2026 for Christmas special effects on Medhira — falling snow, a Santa and a snowman on the home page and on the seller and owner dashboards, light and simple, with an on/off switch, easy to turn off or remove after Christmas; assigned to Antigravity in Issue #22: https://github.com/aakash37235-ux/E-Book/issues/22
