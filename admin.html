@@ -401,14 +401,19 @@
                     '<h3 class="book-title" style="margin-top: 6px;">Order ' + escapeHtml(order.orderId) + '</h3>' +
                   '</div>' +
                   '<div style="text-align: right;">' +
-                    '<div class="price-selling">' + formatRupees(order.totalAmount) + '</div>' +
-                    '<div style="font-size: 0.78rem; color: var(--ink-muted);">' + escapeHtml(dateLabel) + '</div>' +
+                    '<div class="price-selling" style="color: var(--accent);">' + formatRupees(order.sellerEarnings) + '</div>' +
+                    '<div style="font-size: 0.78rem; color: var(--ink-muted);">Your earnings (80%) · ' + escapeHtml(dateLabel) + '</div>' +
                   '</div>' +
                 '</div>' +
-                '<div class="order-meta">' +
+                '<div class="commission-mini-grid">' +
+                  '<div><span class="stat-label">Sale Price</span><div><strong>' + formatRupees(order.totalAmount) + '</strong></div></div>' +
+                  '<div><span class="stat-label">Medhira Cut (20%)</span><div style="color: var(--forest);"><strong>' + formatRupees(order.commissionAmount) + '</strong></div></div>' +
+                  '<div><span class="stat-label">Your Earnings (80%)</span><div style="color: var(--accent);"><strong>' + formatRupees(order.sellerEarnings) + '</strong></div></div>' +
+                '</div>' +
+                '<div class="order-meta" style="margin-top: 10px;">' +
                   '<div><strong>Buyer:</strong> ' + escapeHtml(order.buyerName || "Reader") + ' (' + escapeHtml(order.buyerEmail || "no email") + ')</div>' +
                   '<div><strong>Address:</strong> ' + escapeHtml(order.buyerAddress || "—") + '</div>' +
-                  '<div><strong>Your books in this order:</strong> ' + order.items.map(function (it) { return escapeHtml(it.title) + " (" + formatRupees(it.price) + ")"; }).join(", ") + '</div>' +
+                  '<div><strong>Your books in this order:</strong> ' + order.items.map(function (it) { return escapeHtml(it.title) + " (Sale " + formatRupees(it.price) + " · Cut " + formatRupees(it.commission) + " · You get " + formatRupees(it.sellerEarnings) + ")"; }).join(", ") + '</div>' +
                 '</div>' +
               '</div>'
             );
@@ -574,6 +579,8 @@
         const liveBooks = myBooks.filter(function (b) { return !b.isHidden; });
         const myOrders = getOrdersForSeller(seller.sellerId);
         const totalDemoSales = myOrders.reduce(function (sum, o) { return sum + (Number(o.totalAmount) || 0); }, 0);
+        const totalCommission = myOrders.reduce(function (sum, o) { return sum + (Number(o.commissionAmount) || 0); }, 0);
+        const totalEarnings = myOrders.reduce(function (sum, o) { return sum + (Number(o.sellerEarnings) || 0); }, 0);
 
         const tabContent = activeTab === "add"
           ? renderAddBookTab(seller)
@@ -582,9 +589,13 @@
         root.innerHTML =
           '<div class="stats-grid">' +
             '<div class="stat-card"><div class="stat-label">My Books</div><div class="stat-value">' + myBooks.length + '</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Visible on Store</div><div class="stat-value">' + liveBooks.length + '</div></div>' +
             '<div class="stat-card"><div class="stat-label">My Sample Orders</div><div class="stat-value">' + myOrders.length + '</div></div>' +
-            '<div class="stat-card"><div class="stat-label">My Demo Sales (₹0 real)</div><div class="stat-value">' + formatRupees(totalDemoSales) + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">My Sales · 20% Cut</div><div class="stat-value" style="font-size: 1.25rem;">' + formatRupees(totalDemoSales) + ' <span style="font-size: 0.88rem; color: var(--forest); font-weight: 700;">(−' + formatRupees(totalCommission) + ')</span></div></div>' +
+            '<div class="stat-card"><div class="stat-label">My Earnings (80%)</div><div class="stat-value" style="color: var(--accent);">' + formatRupees(totalEarnings) + '</div></div>' +
+          '</div>' +
+          '<div class="info-box" style="margin-bottom: 18px;">' +
+            '<strong>Commission preview (no real money yet):</strong> Medhira keeps <strong>20%</strong> of each sale price and you keep <strong>80%</strong> ' +
+            '(e.g., ₹299 book → Medhira keeps <strong>₹60</strong>, you earn <strong>₹239</strong>).' +
           '</div>' +
           '<div class="tabs-row" role="tablist">' +
             '<button type="button" role="tab" class="tab-btn' + (activeTab === "books" ? " is-active" : "") + '" id="tab-admin-books">My Books (' + myBooks.length + ')</button>' +
