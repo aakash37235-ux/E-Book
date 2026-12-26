@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "../api";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo } from "../utils/seo";
 
 export function SellPage() {
   const navigate = useNavigate();
@@ -16,7 +17,7 @@ export function SellPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = "Sell Your Books — Medhira E-Book Store";
+    applyPageSeo({ title: "Sell Your Books — Medhira E-Book Store", description: "Sign up as an independent seller on Medhira E-Book Store to get your own Seller ID, upload ebooks, and keep 80% of every sale.", path: "/sell", noindex: false });
   }, []);
 
   if (user && (user.role === "seller" || user.role === "owner")) {

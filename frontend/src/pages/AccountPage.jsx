@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo } from "../utils/seo";
 
 export function AccountPage() {
   const { user, authLoaded, setUser, refreshLibrary, libraryIds, showToast } = useStore();
@@ -18,7 +19,7 @@ export function AccountPage() {
   const [currentPassword, setCurrentPassword] = useState("");
 
   useEffect(() => {
-    document.title = "Account — Medhira E-Book Store";
+    applyPageSeo({ title: "Account — Medhira E-Book Store", description: "Sign in or create your Medhira reader account.", path: "/account", noindex: true });
   }, []);
 
   const clearAlerts = () => {

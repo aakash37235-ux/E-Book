@@ -2,9 +2,9 @@
   "name": "Medhira — Indian E-Book Store",
   "short_name": "Medhira",
   "description": "Clean Indian e-book store for readers and independent sellers on mobile and PC.",
-  "id": "./",
-  "start_url": "./index.html",
-  "scope": "./",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#fbf7f1",
@@ -15,34 +15,34 @@
     {
       "name": "Browse E-Books",
       "short_name": "Browse",
-      "url": "./index.html#trending"
+      "url": "/#trending"
     },
     {
       "name": "My Library",
       "short_name": "Library",
-      "url": "./library.html"
+      "url": "/library"
     },
     {
       "name": "Shopping Cart",
       "short_name": "Cart",
-      "url": "./cart.html"
+      "url": "/cart"
     }
   ],
   "icons": [
     {
-      "src": "assets/icons/icon-192.png",
+      "src": "/assets/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/icons/icon-512.png",
+      "src": "/assets/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/icons/icon-maskable-512.png",
+      "src": "/assets/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

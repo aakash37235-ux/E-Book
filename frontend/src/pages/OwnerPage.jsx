@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
 import { formatRupees } from "../config";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo } from "../utils/seo";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
 export function OwnerPage() {
@@ -26,7 +27,7 @@ export function OwnerPage() {
   const isOwner = user && user.role === "owner" && user.seller_id === "AKASH-001";
 
   useEffect(() => {
-    document.title = "Owner Dashboard (AKASH-001) — Medhira E-Book Store";
+    applyPageSeo({ title: "Owner Dashboard (AKASH-001) — Medhira E-Book Store", description: "Owner dashboard for Medhira E-Book Store.", path: "/owner", noindex: true });
     apiRequest("/api/owner/setup-status")
       .then((d) => setSetupStatus(d))
       .catch(() => setSetupStatus({ configured: true, requires_setup_key: false }));

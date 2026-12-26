@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
 import { formatRupees } from "../config";
 import { useStore } from "../context/StoreContext";
+import { applyPageSeo } from "../utils/seo";
 
 export function CheckoutPage() {
   const { user, authLoaded, cartIds, clearCart, refreshLibrary, showToast } = useStore();
@@ -16,7 +17,7 @@ export function CheckoutPage() {
   const [razorpayNote, setRazorpayNote] = useState("");
 
   useEffect(() => {
-    document.title = "Demo Checkout — Medhira E-Book Store";
+    applyPageSeo({ title: "Demo Checkout — Medhira E-Book Store", description: "Complete a demo checkout on Medhira E-Book Store.", path: "/checkout", noindex: true });
     apiRequest("/api/books").then((d) => setBooks(d.books || [])).catch(() => {});
     apiRequest("/api/payments/razorpay/status").then((d) => setRazorpayNote(d.message || "")).catch(() => {});
   }, []);

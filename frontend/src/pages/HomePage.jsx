@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../api";
 import { CATEGORIES, SHELVES } from "../config";
 import { BookCard } from "../components/BookCard";
+import { applyPageSeo } from "../utils/seo";
 import { ChristmasBanner } from "../components/ChristmasBanner";
 
 export function HomePage() {
@@ -12,7 +13,7 @@ export function HomePage() {
   const [selectedCategory, setSelectedCategory] = useState("");
 
   useEffect(() => {
-    document.title = "Medhira — Indian E-Book Store";
+    applyPageSeo({ title: "Medhira — Indian E-Book Store", description: "Discover original sample ebooks across Fiction, Business/Money, Self-Help, Children's books, and Regional language books from independent Indian sellers.", path: "/", noindex: false });
     apiRequest("/api/books")
       .then((data) => setBooks(data.books || []))
       .catch((err) => setError(err.message || "Could not load ebooks right now."))
