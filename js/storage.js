@@ -26,7 +26,11 @@ const STORAGE_KEYS = {
   adminEmail: "medhira_preview_admin_email_v1",
   passwordResets: "medhira_preview_password_resets_v1",
   bookReviews: "medhira_preview_book_reviews_v1",
-  sellerFeedback: "medhira_preview_seller_feedback_v1"
+  sellerFeedback: "medhira_preview_seller_feedback_v1",
+  // Books a seller deleted from the catalog, kept ONLY so buyers who already
+  // bought them can still open and read them in My Library (Issue #30).
+  // New buyers can never see or buy these: getBookById() never looks here.
+  retainedBooks: "medhira_preview_retained_books_v1"
 };
 
 const STORAGE_BLOCKED_MESSAGE =
@@ -203,18 +207,80 @@ function clearCart() {
 
 /* ---------- My Library (Sample Purchases) ---------- */
 
+// Akash's rule (Issue #30, 26 Dec 2026): if a seller deletes a book, a buyer
+// who already bought it KEEPS it in their library. Only new buyers can't buy
+// it. So library entries are NEVER filtered by whether the book is still in
+// the catalog. (PR #29 did filter them out and purged libraries on delete;
+// that was wrong and is reverted here.)
 function getLibraryEntries() {
-  // Only count books that still exist in the catalog. A book a seller deleted
-  // must not keep showing up in the library count, badge, or account page
-  // (Issue #27: stale library count after a seller deletes a book).
-  const exists = function (entry) {
-    return getBookById(entry.bookId) !== null;
-  };
   const user = getCurrentUser();
   if (user && Array.isArray(user.library)) {
-    return user.library.filter(exists);
+    return user.library.slice();
   }
-  return readJson(STORAGE_KEYS.guestLibrary, []).filter(exists);
+  return readJson(STORAGE_KEYS.guestLibrary, []);
+}
+
+// Does any buyer (signed-in or guest) own this book? Used to decide whether
+// a deleted book's readable copy and uploaded files must be kept.
+function bookHasOwners(bookId) {
+  const cleanId = String(bookId || "");
+  if (!cleanId) return false;
+  const ownedIn = function (list) {
+    return Array.isArray(list) && list.some(function (e) { return e && e.bookId === cleanId; });
+  };
+  if (ownedIn(readJson(STORAGE_KEYS.guestLibrary, []))) return true;
+  return getUsers().some(function (u) { return ownedIn(u.library); });
+}
+
+// Books sellers deleted from the catalog, kept so their existing owners can
+// still read them. A retained book holds the FULL book object (title, author,
+// cover, format, samplePages text, uploaded-PDF flags), so Read keeps working
+// for story books (text pages) and picture books (cover image + uploaded PDF).
+// Nothing else reads this store: the storefront and book page only use
+// getBookById(), so a retained book can never be bought again.
+function getRetainedBooks() {
+  const list = readJson(STORAGE_KEYS.retainedBooks, []);
+  return Array.isArray(list) ? list : [];
+}
+
+function saveRetainedBooks(list) {
+  return writeJson(STORAGE_KEYS.retainedBooks, list);
+}
+
+// Keep a deleted book's readable copy, but only when at least one buyer owns
+// it. A book nobody bought needs no retained copy.
+function retainBookForOwners(book) {
+  if (!book || !book.id || !bookHasOwners(book.id)) return true;
+  const retained = getRetainedBooks();
+  const idx = retained.findIndex(function (b) { return b.id === book.id; });
+  const copy = JSON.parse(JSON.stringify(book));
+  if (idx === -1) {
+    retained.push(copy);
+  } else {
+    retained[idx] = copy;
+  }
+  return saveRetainedBooks(retained);
+}
+
+// The book a buyer may open: the live catalog first, otherwise the retained
+// copy kept for existing owners. Never returns a book nobody owns.
+function getOwnedBookById(bookId) {
+  const live = getBookById(bookId);
+  if (live) return live;
+  const retained = getRetainedBooks().find(function (b) { return b.id === bookId; });
+  return retained || null;
+}
+
+// Entries that can actually be shown in My Library: the book must resolve
+// either in the catalog or in the retained copies. This is what the header
+// badge, the account page count and the library page all use, so the counts
+// always match the cards shown. (A library entry from before this fix, for a
+// book deleted before retained copies existed, has no readable copy left and
+// is the only kind that stays hidden.)
+function getVisibleLibraryEntries() {
+  return getLibraryEntries().filter(function (entry) {
+    return getOwnedBookById(entry.bookId) !== null;
+  });
 }
 
 function isBookInLibrary(bookId) {
@@ -633,37 +699,22 @@ function resetBookOverride(bookId, sellerId) {
   return { ok: true };
 }
 
-// Remove a deleted book from every buyer's library (signed-in and guest) so
-// the library count, badge, and account page match the books actually there
-// (Issue #27). Loops over ALL users: the seller deleting is not the buyer.
-function removeBookFromAllLibraries(bookId) {
-  const users = getUsers();
-  let changed = false;
-  users.forEach(function (u) {
-    if (Array.isArray(u.library)) {
-      const kept = u.library.filter(function (e) { return e.bookId !== bookId; });
-      if (kept.length !== u.library.length) {
-        u.library = kept;
-        changed = true;
-      }
-    }
-  });
-  if (changed && !saveUsers(users)) return false;
-  const guest = readJson(STORAGE_KEYS.guestLibrary, []);
-  const keptGuest = guest.filter(function (e) { return e.bookId !== bookId; });
-  if (keptGuest.length !== guest.length && !writeJson(STORAGE_KEYS.guestLibrary, keptGuest)) return false;
-  return true;
-}
-
 function deleteCustomBook(bookId, sellerId) {
   const targetBook = getBookById(bookId);
   if (!targetBook || !targetBook.isCustom || !canSellerManageBook(sellerId, targetBook)) {
     return { ok: false, message: "You can only delete books added under your own Seller ID." };
   }
+  // Akash's rule (Issue #30): deleting a book removes it from the store, but
+  // buyers who already own it keep it. Retain its readable copy (text pages,
+  // cover, PDF flags) BEFORE it leaves the catalog, and never touch any
+  // buyer's library. Only the cart loses it: the cart holds books not yet
+  // bought (checkout clears the cart after a purchase), so removing it there
+  // only stops new buyers from buying a book that is no longer on sale.
   const remaining = getCustomBooks().filter(function (b) { return b.id !== bookId; });
   const hidden = getHiddenBookIds().filter(function (id) { return id !== bookId; });
-  if (!writeJson(STORAGE_KEYS.customBooks, remaining) || !writeJson(STORAGE_KEYS.hiddenBookIds, hidden)
-      || !removeBookFromAllLibraries(bookId) || !removeFromCart(bookId)) {
+  if (!retainBookForOwners(targetBook) ||
+      !writeJson(STORAGE_KEYS.customBooks, remaining) || !writeJson(STORAGE_KEYS.hiddenBookIds, hidden)
+      || !removeFromCart(bookId)) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
   return { ok: true };
@@ -682,6 +733,11 @@ function resetSellerCatalogChanges(sellerId) {
   const removedCustomIds = getCustomBooks()
     .filter(function (b) { return canSellerManageBook(target, b); })
     .map(function (b) { return b.id; });
+  // Akash's rule (Issue #30): a catalog reset removes the seller's books from
+  // the store, but buyers who already own them keep them — retain each
+  // removed book's readable copy first, and never touch any buyer's library.
+  const removedCustomBooks = getCustomBooks()
+    .filter(function (b) { return canSellerManageBook(target, b); });
   const remainingCustom = getCustomBooks().filter(function (b) {
     return !canSellerManageBook(target, b);
   });
@@ -696,12 +752,16 @@ function resetSellerCatalogChanges(sellerId) {
   ) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
-  // "Reset your catalog changes" also drops the seller's custom books, so
-  // purge them from every buyer's library too (Issue #27).
-  const purged = removedCustomIds.every(function (id) {
-    return removeBookFromAllLibraries(id) && removeFromCart(id);
+  // Retain the removed books' readable copies from the objects captured
+  // above (the catalog no longer holds them), then drop the not-yet-bought
+  // copies from the cart so nobody can buy a removed book.
+  const retained = removedCustomBooks.every(function (b) {
+    return retainBookForOwners(b);
   });
-  if (!purged) {
+  const cartCleared = removedCustomIds.every(function (id) {
+    return removeFromCart(id);
+  });
+  if (!retained || !cartCleared) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
   return { ok: true };
