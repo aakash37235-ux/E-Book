@@ -18,6 +18,7 @@
     <nav class="breadcrumb" aria-label="Breadcrumb" id="breadcrumb"></nav>
     <div id="book-detail-root"></div>
     <section class="sample-section" id="sample-reader-root" aria-label="Free sample pages"></section>
+    <section class="reviews-section" id="book-reviews-root" aria-label="Buyer ratings and comments"></section>
   </main>
 
   <footer class="site-footer" id="site-footer"></footer>
@@ -103,6 +104,7 @@
             '<span class="detail-category">' + escapeHtml(book.category) + '</span>' +
             '<h1 class="detail-title">' + escapeHtml(book.title) + '</h1>' +
             '<p class="detail-author">by <strong>' + escapeHtml(book.author) + '</strong></p>' +
+            '<div class="detail-rating-row" id="detail-rating-row"></div>' +
 
             '<div class="detail-price-box">' +
               '<div class="detail-price-line">' +
@@ -334,6 +336,142 @@
       } else {
         renderSampleReader();
       }
+
+      /* ---------- Buyer Ratings & Comments (Issue #23) ---------- */
+      const reviewsRoot = document.getElementById("book-reviews-root");
+      const detailRatingRow = document.getElementById("detail-rating-row");
+
+      function renderReviewsSection() {
+        const summary = getBookRatingSummary(book.id);
+        const visibleReviews = getVisibleReviewsForBook(book.id);
+        const buyerIdent = getBuyerIdentityForBook(book.id);
+        const existingMine = buyerIdent.canReview ? getBuyerReviewForBook(book.id, buyerIdent.buyerKey) : null;
+
+        if (detailRatingRow) {
+          detailRatingRow.innerHTML = summary.count > 0
+            ? '<span class="stars-inline" style="font-size: 1.05rem;">' + renderStarsText(summary.average) + '</span>' +
+              '<strong>' + summary.average.toFixed(1) + ' / 5</strong>' +
+              '<a href="#book-reviews-root" style="text-decoration: underline;">' + summary.count + (summary.count === 1 ? " buyer rating" : " buyer ratings") + '</a>'
+            : '<span style="color: var(--ink-muted);">No buyer ratings yet</span> · <a href="#book-reviews-root" style="text-decoration: underline;">Be the first buyer to rate</a>';
+        }
+
+        if (!reviewsRoot) return;
+
+        let formHtml = "";
+        if (buyerIdent.canReview) {
+          const initialRating = existingMine ? existingMine.rating : 0;
+          const initialComment = existingMine ? existingMine.comment : "";
+          const starsHtml = [1, 2, 3, 4, 5].map(function (n) {
+            return (
+              '<button type="button" class="star-btn' + (n <= initialRating ? " is-active" : "") + '" data-star="' + n + '" ' +
+                'aria-label="Rate ' + n + (n === 1 ? " star" : " stars") + '" aria-pressed="' + (n <= initialRating ? "true" : "false") + '">★</button>'
+            );
+          }).join("");
+
+          formHtml =
+            '<div class="panel" style="margin-bottom: 22px;">' +
+              '<h3 class="section-title" style="font-size: 1.15rem; margin-bottom: 4px;">' +
+                (existingMine ? "Edit Your Rating & Comment" : "Rate This Book") +
+              '</h3>' +
+              '<p class="section-desc" style="margin-bottom: 12px;">' +
+                'Reviewing as <strong>' + escapeHtml(buyerIdent.buyerName) + '</strong> (verified sample purchase). You can rate once per book and edit it anytime.' +
+              '</p>' +
+              '<div id="review-form-msg"></div>' +
+              '<form id="buyer-review-form" novalidate>' +
+                '<div class="form-group">' +
+                  '<label class="form-label">Your Star Rating (1 to 5)</label>' +
+                  '<div class="star-picker" id="review-star-picker" role="group" aria-label="Choose 1 to 5 stars">' + starsHtml + '</div>' +
+                  '<input type="hidden" id="review-rating-value" value="' + initialRating + '">' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="review-comment-input">Your Comment</label>' +
+                  '<textarea class="form-textarea" id="review-comment-input" maxlength="1000" placeholder="Share what you liked or what readers should know..." required>' + escapeHtml(initialComment) + '</textarea>' +
+                '</div>' +
+                '<button type="submit" class="btn btn-primary" id="review-submit-btn">' +
+                  (existingMine ? "Update My Rating" : "Submit Rating & Comment") +
+                '</button>' +
+              '</form>' +
+            '</div>';
+        } else {
+          formHtml =
+            '<div class="info-box" id="review-buy-required-note" style="margin-bottom: 20px;">' +
+              '<strong>Buyers only:</strong> Only readers who bought this book can leave a rating or comment so feedback stays genuine.' +
+            '</div>';
+        }
+
+        const listHtml = visibleReviews.length === 0
+          ? '<div class="empty-state"><p>No buyer comments yet. Once someone buys and rates this book, their review will appear here.</p></div>'
+          : visibleReviews.map(function (r) {
+              const dateStr = new Date(r.updatedAt || r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+              return (
+                '<article class="review-card" data-review-id="' + escapeHtml(r.id) + '">' +
+                  '<div class="review-card-top">' +
+                    '<div>' +
+                      '<strong>' + escapeHtml(r.buyerName) + '</strong> ' +
+                      '<span class="stars-inline" aria-label="' + r.rating + ' out of 5 stars">' + renderStarsText(r.rating) + '</span> ' +
+                      '<strong>' + r.rating + '/5</strong>' +
+                      (r.updatedAt ? ' <span class="review-meta">(edited)</span>' : '') +
+                    '</div>' +
+                    '<span class="review-meta">' + escapeHtml(dateStr) + '</span>' +
+                  '</div>' +
+                  '<p class="review-comment">' + escapeHtml(r.comment) + '</p>' +
+                '</article>'
+              );
+            }).join("");
+
+        reviewsRoot.innerHTML =
+          '<div class="section-header" style="margin-bottom: 14px;">' +
+            '<div>' +
+              '<h2 class="section-title">Buyer Ratings &amp; Comments</h2>' +
+              '<p class="section-desc">' +
+                (summary.count > 0
+                  ? renderStarsText(summary.average) + ' <strong>' + summary.average.toFixed(1) + '</strong> average from <strong>' + summary.count + '</strong>' + (summary.count === 1 ? " rating" : " ratings")
+                  : 'No buyer ratings yet.') +
+              '</p>' +
+            '</div>' +
+          '</div>' +
+          '<p style="font-size: 0.82rem; color: var(--ink-muted); margin-bottom: 14px;">Preview only — ratings and comments are saved inside this browser. Real server storage with real accounts is needed before real buyers and sellers use it.</p>' +
+          formHtml +
+          '<div id="buyer-reviews-list">' + listHtml + '</div>';
+
+        const form = document.getElementById("buyer-review-form");
+        if (form) {
+          const ratingInput = document.getElementById("review-rating-value");
+          const starBtns = form.querySelectorAll(".star-btn");
+          function paintStars(val) {
+            starBtns.forEach(function (b) {
+              const s = Number(b.getAttribute("data-star"));
+              const active = s <= val;
+              b.classList.toggle("is-active", active);
+              b.setAttribute("aria-pressed", active ? "true" : "false");
+            });
+          }
+          starBtns.forEach(function (b) {
+            b.addEventListener("click", function () {
+              const val = Number(b.getAttribute("data-star")) || 0;
+              ratingInput.value = String(val);
+              paintStars(val);
+            });
+          });
+          form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            const msgBox = document.getElementById("review-form-msg");
+            const res = saveBuyerBookReview(
+              book.id,
+              Number(ratingInput.value),
+              document.getElementById("review-comment-input").value
+            );
+            if (!res.ok) {
+              msgBox.innerHTML = '<div class="form-message is-error" role="alert">' + escapeHtml(res.message) + '</div>';
+              return;
+            }
+            showToast(res.updated ? "Your rating & comment were updated." : "Thanks! Your rating & comment were saved.");
+            renderReviewsSection();
+          });
+        }
+      }
+
+      renderReviewsSection();
     })();
   </script>
 </body>

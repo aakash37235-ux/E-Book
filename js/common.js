@@ -171,8 +171,27 @@ function renderBookCoverImgHtml(book, className) {
   return '<img src="' + escapeHtml(book.cover) + '"' + alt + cls + '>';
 }
 
+function renderStarsText(rating) {
+  const rounded = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+  let out = "";
+  for (let i = 1; i <= 5; i++) {
+    out += i <= rounded ? "★" : "☆";
+  }
+  return out;
+}
+
 function renderBookCardHtml(book) {
   const isOwned = isBookInLibrary(book.id);
+  const ratingInfo = typeof getBookRatingSummary === "function"
+    ? getBookRatingSummary(book.id)
+    : { count: 0, average: 0 };
+  const ratingHtml = ratingInfo.count > 0
+    ? '<div class="book-rating-mini" aria-label="Rated ' + ratingInfo.average.toFixed(1) + ' out of 5 from ' + ratingInfo.count + (ratingInfo.count === 1 ? " rating" : " ratings") + '">' +
+        '<span class="stars-inline" aria-hidden="true">' + renderStarsText(ratingInfo.average) + '</span>' +
+        '<strong>' + ratingInfo.average.toFixed(1) + '</strong>' +
+        '<span>(' + ratingInfo.count + ')</span>' +
+      '</div>'
+    : "";
   return (
     '<article class="book-card">' +
       '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="book-card-link">' +
@@ -194,6 +213,7 @@ function renderBookCardHtml(book) {
             '<span class="price-mrp">' + formatRupees(book.mrp) + '</span>' +
             '<span class="price-off">' + escapeHtml(book.discountPercent) + '% OFF</span>' +
           '</div>' +
+          ratingHtml +
           '<div class="book-seller-mini">' +
             (book.seller.isNew
               ? '<span>' + escapeHtml(book.seller.name) + ' · <strong>New seller</strong></span>'
