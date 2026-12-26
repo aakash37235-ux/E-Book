@@ -168,6 +168,7 @@
         modalTitle.textContent = activeBook.title + " — " + activeBook.author;
         modalIndicator.textContent = "Preview Chapter Page " + (pageIndex + 1) + " of " + total + " (Stage 1 Demo)";
         modalPaper.innerHTML =
+          (page.picture ? '<img class="reader-picture" src="' + escapeHtml(page.picture) + '" alt="Picture for ' + escapeHtml(page.heading) + '">' : '') +
           '<h2 class="reader-heading" id="modal-page-heading">' + escapeHtml(page.heading) + '</h2>' +
           '<div class="reader-body" id="modal-page-body">' +
             page.body.map(function (p) { return "<p>" + escapeHtml(p) + "</p>"; }).join("") +
