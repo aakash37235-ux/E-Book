@@ -730,14 +730,12 @@ function resetSellerCatalogChanges(sellerId) {
       remainingOverrides[bookId] = overrides[bookId];
     }
   });
-  const removedCustomIds = getCustomBooks()
-    .filter(function (b) { return canSellerManageBook(target, b); })
-    .map(function (b) { return b.id; });
-  // Akash's rule (Issue #30): a catalog reset removes the seller's books from
-  // the store, but buyers who already own them keep them — retain each
-  // removed book's readable copy first, and never touch any buyer's library.
   const removedCustomBooks = getCustomBooks()
     .filter(function (b) { return canSellerManageBook(target, b); });
+  const removedCustomIds = removedCustomBooks.map(function (b) { return b.id; });
+  const removedUnownedIds = removedCustomBooks
+    .filter(function (b) { return !bookHasOwners(b.id); })
+    .map(function (b) { return b.id; });
   const remainingCustom = getCustomBooks().filter(function (b) {
     return !canSellerManageBook(target, b);
   });
@@ -745,6 +743,15 @@ function resetSellerCatalogChanges(sellerId) {
     const book = getBookById(id);
     return !book || !canSellerManageBook(target, book);
   });
+  // Akash's rule (Issue #30 / Issue #41): retain every removed owned book's
+  // readable copy BEFORE touching the catalog, so a storage failure or closed
+  // tab mid-reset can never make a buyer lose a book they already own.
+  const retained = removedCustomBooks.every(function (b) {
+    return retainBookForOwners(b);
+  });
+  if (!retained) {
+    return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
+  }
   if (
     !writeJson(STORAGE_KEYS.bookOverrides, remainingOverrides) ||
     !writeJson(STORAGE_KEYS.customBooks, remainingCustom) ||
@@ -752,19 +759,14 @@ function resetSellerCatalogChanges(sellerId) {
   ) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
-  // Retain the removed books' readable copies from the objects captured
-  // above (the catalog no longer holds them), then drop the not-yet-bought
-  // copies from the cart so nobody can buy a removed book.
-  const retained = removedCustomBooks.every(function (b) {
-    return retainBookForOwners(b);
-  });
+  // Drop not-yet-bought copies from the cart so nobody can buy a removed book.
   const cartCleared = removedCustomIds.every(function (id) {
     return removeFromCart(id);
   });
-  if (!retained || !cartCleared) {
+  if (!cartCleared) {
     return { ok: false, message: STORAGE_BLOCKED_MESSAGE };
   }
-  return { ok: true };
+  return { ok: true, removedUnownedIds: removedUnownedIds };
 }
 
 /* ---------- Seller Accounts & Unique Seller IDs (Browser Preview Only) ---------- */
