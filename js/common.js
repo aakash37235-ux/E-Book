@@ -128,9 +128,10 @@ function renderSiteFooter() {
         '</ul>' +
       '</div>' +
       '<div>' +
-        '<h3 class="footer-heading">Store Owner</h3>' +
+        '<h3 class="footer-heading">Sellers &amp; Owner</h3>' +
         '<ul class="footer-links">' +
-          '<li><a href="admin.html">Admin (AKASH-001)</a></li>' +
+          '<li><a href="sell.html">Sell Your Books</a></li>' +
+          '<li><a href="admin.html">Seller Dashboard</a></li>' +
           '<li><a href="go-live.html">Go-Live Checklist</a></li>' +
         '</ul>' +
         '<p class="footer-note" style="margin-top: 10px;">All 12 sample books and seller ratings (except AKASH-001) are invented for preview.</p>' +

@@ -2201,3 +2201,21 @@ p {
   }
 }
 
+.seller-id-banner {
+  background: var(--bg-warm-tint);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  text-align: center;
+}
+
+.seller-id-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin-top: 6px;
+}
+
+
