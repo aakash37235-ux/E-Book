@@ -141,6 +141,7 @@
 
   <script src="data/books.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/files.js"></script>
   <script src="js/common.js"></script>
   <script>
     (function () {
@@ -175,6 +176,7 @@
           return;
         }
         container.innerHTML = books.map(renderBookCardHtml).join("");
+        hydrateUploadedCovers(container);
       }
 
       renderShelf("trending", "grid-trending", "count-trending");
@@ -267,6 +269,7 @@
             '</div>';
         } else {
           filteredGrid.innerHTML = matches.map(renderBookCardHtml).join("");
+          hydrateUploadedCovers(filteredGrid);
         }
 
         renderCategoryTiles();

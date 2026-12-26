@@ -57,6 +57,7 @@
 
   <script src="data/books.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/files.js"></script>
   <script src="js/common.js"></script>
   <script>
     (function () {
@@ -90,10 +91,13 @@
           const dateLabel = entry.purchasedAt
             ? new Date(entry.purchasedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
             : "Today";
+          const fileTag = book.hasUploadedPdf
+            ? ' · Uploaded PDF (' + formatFileSize(book.pdfSizeBytes) + ')'
+            : '';
           return (
             '<article class="library-card">' +
               '<a href="book.html?id=' + encodeURIComponent(book.id) + '" class="book-cover-wrap">' +
-                '<img src="' + escapeHtml(book.cover) + '" alt="Cover illustration for ' + escapeHtml(book.title) + '" class="book-cover-img">' +
+                renderBookCoverImgHtml(book, "book-cover-img") +
                 '<div class="book-cover-overlay">' +
                   '<span class="cover-title">' + escapeHtml(book.title) + '</span>' +
                   '<span class="cover-author">' + escapeHtml(book.author) + '</span>' +
@@ -104,7 +108,7 @@
                 '<h2 class="book-title">' + escapeHtml(book.title) + '</h2>' +
                 '<p class="book-author">by ' + escapeHtml(book.author) + '</p>' +
                 '<p style="font-size: 0.8rem; color: var(--ink-muted); margin-bottom: 6px;">' +
-                  escapeHtml(book.format) + ' · Saved ' + escapeHtml(dateLabel) +
+                  escapeHtml(book.format) + ' · Saved ' + escapeHtml(dateLabel) + escapeHtml(fileTag) +
                 '</p>' +
                 '<button type="button" class="btn btn-forest btn-block read-book-btn" data-book-id="' + escapeHtml(book.id) + '">Read</button>' +
               '</div>' +
@@ -113,46 +117,102 @@
         }).join("");
 
         root.innerHTML = '<div class="library-grid">' + cardsHtml + '</div>';
+        hydrateUploadedCovers(root);
       }
 
-      /* ---------- Reader Modal Logic ---------- */
+      /* ---------- Reader Modal Logic (Text Preview OR Real Uploaded PDF) ---------- */
       const modal = document.getElementById("reader-modal");
+      const modalDialog = modal.querySelector(".modal-dialog");
       const modalTitle = document.getElementById("modal-book-title");
       const modalIndicator = document.getElementById("modal-page-indicator");
-      const modalHeading = document.getElementById("modal-page-heading");
-      const modalBody = document.getElementById("modal-page-body");
-      const modalDots = document.getElementById("modal-dots");
-      const prevBtn = document.getElementById("modal-prev-btn");
-      const nextBtn = document.getElementById("modal-next-btn");
+      const modalPaper = modal.querySelector(".reader-paper");
+      const modalControls = modal.querySelector(".reader-controls");
       const closeBtn = document.getElementById("modal-close-btn");
 
       let activeBook = null;
       let pageIndex = 0;
+      let activePdfUrl = null;
+
+      function clearPdfUrl() {
+        if (activePdfUrl) {
+          URL.revokeObjectURL(activePdfUrl);
+          activePdfUrl = null;
+        }
+      }
 
       function renderModalPage() {
         if (!activeBook) return;
+        modalDialog.classList.remove("is-pdf-mode");
+        modalPaper.className = "reader-paper";
         const total = activeBook.samplePages.length;
         const page = activeBook.samplePages[pageIndex];
         modalTitle.textContent = activeBook.title + " — " + activeBook.author;
         modalIndicator.textContent = "Preview Chapter Page " + (pageIndex + 1) + " of " + total + " (Stage 1 Demo)";
-        modalHeading.textContent = page.heading;
-        modalBody.innerHTML = page.body.map(function (p) {
-          return "<p>" + escapeHtml(p) + "</p>";
-        }).join("");
+        modalPaper.innerHTML =
+          '<h2 class="reader-heading" id="modal-page-heading">' + escapeHtml(page.heading) + '</h2>' +
+          '<div class="reader-body" id="modal-page-body">' +
+            page.body.map(function (p) { return "<p>" + escapeHtml(p) + "</p>"; }).join("") +
+          '</div>';
 
-        modalDots.innerHTML = activeBook.samplePages.map(function (_, idx) {
+        const dotsHtml = activeBook.samplePages.map(function (_, idx) {
           return '<button type="button" class="reader-dot' + (idx === pageIndex ? " is-active" : "") + '" data-idx="' + idx + '" aria-label="Go to page ' + (idx + 1) + '"></button>';
         }).join("");
 
-        modalDots.querySelectorAll(".reader-dot").forEach(function (dot) {
+        modalControls.innerHTML =
+          '<button type="button" class="btn btn-secondary" id="modal-prev-btn"' + (pageIndex === 0 ? " disabled" : "") + '>Previous</button>' +
+          '<div class="reader-dots" id="modal-dots">' + dotsHtml + '</div>' +
+          '<button type="button" class="btn btn-primary" id="modal-next-btn"' + (pageIndex === total - 1 ? " disabled" : "") + '>Next</button>';
+
+        modalControls.querySelectorAll(".reader-dot").forEach(function (dot) {
           dot.addEventListener("click", function () {
             pageIndex = Number(dot.getAttribute("data-idx")) || 0;
             renderModalPage();
           });
         });
 
-        prevBtn.disabled = pageIndex === 0;
-        nextBtn.disabled = pageIndex === total - 1;
+        document.getElementById("modal-prev-btn").addEventListener("click", function () {
+          if (pageIndex > 0) {
+            pageIndex -= 1;
+            renderModalPage();
+          }
+        });
+
+        document.getElementById("modal-next-btn").addEventListener("click", function () {
+          if (activeBook && pageIndex < activeBook.samplePages.length - 1) {
+            pageIndex += 1;
+            renderModalPage();
+          }
+        });
+      }
+
+      function renderPdfReader(book) {
+        clearPdfUrl();
+        modalDialog.classList.add("is-pdf-mode");
+        modalTitle.textContent = book.title + " — " + book.author;
+        modalIndicator.textContent = "Loading uploaded PDF...";
+        modalPaper.className = "pdf-viewer-wrap";
+        modalPaper.innerHTML = '<div class="empty-state" style="margin: auto; background: #fff;"><p>Opening uploaded PDF from this browser...</p></div>';
+        modalControls.innerHTML = '<span style="font-size: 0.85rem; color: var(--ink-muted);">Uploaded PDF preview (browser storage)</span>';
+
+        getUploadedBookPdf(book.id).then(function (blob) {
+          if (!activeBook || activeBook.id !== book.id) return;
+          if (!blob) {
+            modalIndicator.textContent = "Uploaded PDF not found in this browser — showing sample pages";
+            renderModalPage();
+            return;
+          }
+          activePdfUrl = URL.createObjectURL(blob);
+          const safeName = book.pdfFileName || (book.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase() + ".pdf");
+          modalIndicator.textContent = "Uploaded PDF · " + safeName + " (" + formatFileSize(blob.size) + ")";
+          modalPaper.innerHTML =
+            '<iframe src="' + activePdfUrl + '#toolbar=1" class="pdf-viewer-frame" title="PDF Reader for ' + escapeHtml(book.title) + '"></iframe>';
+          modalControls.innerHTML =
+            '<a href="' + activePdfUrl + '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" id="pdf-open-new-tab">Open Full PDF</a>' +
+            '<a href="' + activePdfUrl + '" download="' + escapeHtml(safeName) + '" class="btn btn-primary btn-sm" id="pdf-download-btn">Download PDF</a>';
+        }).catch(function () {
+          modalIndicator.textContent = "Could not load PDF — showing sample pages";
+          renderModalPage();
+        });
       }
 
       function openReader(bookId) {
@@ -160,13 +220,20 @@
         if (!book) return;
         activeBook = book;
         pageIndex = 0;
-        renderModalPage();
         modal.classList.add("is-open");
         document.body.style.overflow = "hidden";
+        if (book.hasUploadedPdf) {
+          renderPdfReader(book);
+        } else {
+          renderModalPage();
+        }
       }
 
       function closeReader() {
+        clearPdfUrl();
+        activeBook = null;
         modal.classList.remove("is-open");
+        modalDialog.classList.remove("is-pdf-mode");
         document.body.style.overflow = "";
       }
 
@@ -174,20 +241,6 @@
         btn.addEventListener("click", function () {
           openReader(btn.getAttribute("data-book-id"));
         });
-      });
-
-      prevBtn.addEventListener("click", function () {
-        if (pageIndex > 0) {
-          pageIndex -= 1;
-          renderModalPage();
-        }
-      });
-
-      nextBtn.addEventListener("click", function () {
-        if (activeBook && pageIndex < activeBook.samplePages.length - 1) {
-          pageIndex += 1;
-          renderModalPage();
-        }
       });
 
       closeBtn.addEventListener("click", closeReader);
