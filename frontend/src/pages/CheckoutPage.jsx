@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
 import { formatRupees } from "../config";
@@ -43,6 +43,7 @@ export function CheckoutPage() {
     configured: false,
     message: "",
   });
+  const formRef = useRef(null);
 
   useEffect(() => {
     applyPageSeo({ title: "Checkout — Medhira E-Book Store", description: "Complete your ebook checkout on Medhira E-Book Store.", path: "/checkout", noindex: true });
@@ -123,6 +124,9 @@ export function CheckoutPage() {
   const handleRazorpayCheckout = async () => {
     setError("");
     setNotice("");
+    if (formRef.current && !formRef.current.reportValidity()) {
+      return;
+    }
     if (address.trim().length < 2) {
       setError("Please enter your billing address (India) before starting payment.");
       return;
@@ -319,7 +323,7 @@ export function CheckoutPage() {
         </div>
       ) : (
         <div className="two-col-layout">
-          <form className="panel" onSubmit={handleCheckout}>
+          <form ref={formRef} className="panel" onSubmit={handleCheckout}>
             {ownedSkipped > 0 && (
               <div className="form-message" role="note">
                 {ownedSkipped} {ownedSkipped === 1 ? "book" : "books"} you already own {ownedSkipped === 1 ? "was" : "were"} removed from this order.
@@ -351,10 +355,16 @@ export function CheckoutPage() {
                   ? "Opening Razorpay (Test Mode)…"
                   : `Pay with Razorpay (Test Mode, UPI First) — ${formatRupees(total)}`}
               </button>
-              {razorpayStatus.loaded && !razorpayStatus.configured && (
+              {!razorpayStatus.loaded ? (
                 <p style={{ fontSize: "0.86rem", color: "var(--ink-secondary)", margin: 0 }}>
-                  {razorpayStatus.message || "Razorpay test-mode payment is not available right now."}
+                  Checking whether Razorpay test mode is ready…
                 </p>
+              ) : (
+                !razorpayStatus.configured && (
+                  <p style={{ fontSize: "0.86rem", color: "var(--ink-secondary)", margin: 0 }}>
+                    {razorpayStatus.message || "Razorpay test-mode payment is not available right now."}
+                  </p>
+                )
               )}
 
               <button type="submit" className="btn btn-secondary btn-lg btn-block" disabled={busy}>

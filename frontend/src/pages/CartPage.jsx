@@ -12,7 +12,7 @@ export function CartPage() {
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    applyPageSeo({ title: "Shopping Cart — Medhira E-Book Store", description: "Review your selected ebooks before demo checkout.", path: "/cart", noindex: true });
+    applyPageSeo({ title: "Shopping Cart — Medhira E-Book Store", description: "Review your selected ebooks before checkout.", path: "/cart", noindex: true });
     apiRequest("/api/books")
       .then((d) => {
         const books = d.books || [];
@@ -58,13 +58,13 @@ export function CartPage() {
     <div className="container">
       <div className="page-header">
         <h1 className="page-title">Shopping Cart</h1>
-        <p className="page-subtitle">Review your selected sample ebooks before demo checkout.</p>
+        <p className="page-subtitle">Review your selected ebooks before checkout (Razorpay test mode — no real money charged).</p>
       </div>
 
       {items.length === 0 ? (
         <div className="empty-state">
           <h2>Your cart is empty</h2>
-          <p>Browse our shelves and add an ebook to try the demo checkout flow.</p>
+          <p>Browse our shelves and add an ebook to try checkout.</p>
           <Link to="/" className="btn btn-primary">Browse E-Books</Link>
         </div>
       ) : (
@@ -108,7 +108,7 @@ export function CartPage() {
               Proceed to Checkout
             </Link>
             <p className="footer-note" style={{ marginTop: 10 }}>
-              Test mode only — no real money is charged during preview.
+              Test mode only — no real money is charged. For Razorpay orders, Razorpay&rsquo;s ~2% fee comes off first, then the net amount is split 80% seller / 20% Medhira.
             </p>
           </aside>
         </div>

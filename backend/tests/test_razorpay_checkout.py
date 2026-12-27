@@ -646,6 +646,67 @@ def test_preowned_book_concurrent_double_verify_refunds_only_once(tmp_path: Path
         engine.dispose()
 
 
+def test_issue_73_cleanup_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog):
+    import logging
+    from app.razorpay_service import is_razorpay_test_key
+
+    # 10. Non-empty key body required after rzp_test_ prefix
+    assert is_razorpay_test_key("rzp_test_") is False
+    assert is_razorpay_test_key("rzp_test_   ") is False
+    assert is_razorpay_test_key("rzp_live_abc123") is False
+    assert is_razorpay_test_key("rzp_test_abc123") is True
+
+    fake_resp = {"id": "order_bad_amt", "amount": 100, "currency": "INR", "status": "created"}
+
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+        return fake_resp
+
+    monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)
+    app, engine, _ = _build_app(tmp_path)
+    try:
+        owner, _, book_id = _setup_owner_seller_and_299_book(app)
+        buyer = TestClient(app)
+        assert buyer.post("/api/auth/signup", json={"name": "Meera", "email": "meera@example.com", "password": "password123"}).status_code == 201
+
+        # 1. Mismatched amount/currency returned by Razorpay -> 502 + rollback
+        assert buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).status_code == 502
+        fake_resp.update({"id": "order_bad_cur", "amount": 29900, "currency": "USD"})
+        assert buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).status_code == 502
+        assert owner.get("/api/owner/orders").json()["orders"] == []
+
+        # 6. Fail endpoint logs sanitized reason
+        fake_resp.update({"id": "order_ok_fail", "amount": 29900, "currency": "INR"})
+        assert buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).status_code == 201
+        with caplog.at_level(logging.INFO, logger="medhira.api"):
+            assert buyer.post(
+                "/api/checkout/razorpay/fail",
+                json={"razorpay_order_id": "order_ok_fail", "reason": "Closed\nmodal"},
+            ).status_code == 200
+        assert any("Closed modal" in rec.message for rec in caplog.records)
+
+        # 8. orders_count matches completed orders while all_orders_count includes failed/pending
+        totals = owner.get("/api/owner/analytics").json()["totals"]
+        assert totals["orders_count"] == 0
+        assert totals["all_orders_count"] == 1
+
+        # 7. DB server_default='0' allows raw INSERT omitting gateway_fee
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO order_items "
+                    "(order_id, book_id, seller_id, title_snapshot, price_snapshot, commission_20, seller_share_80) "
+                    "SELECT id, :bid, 'AKASH-001', 'Raw Book', 100, 20, 80 FROM orders LIMIT 1"
+                ),
+                {"bid": book_id},
+            )
+            fee_val = conn.execute(
+                text("SELECT gateway_fee FROM order_items WHERE title_snapshot = 'Raw Book'")
+            ).scalar_one()
+            assert fee_val == 0
+    finally:
+        engine.dispose()
+
+
 def test_schema_migration_adds_gateway_fee_to_existing_table(tmp_path: Path):
     from app.database import create_app_engine, ensure_schema_migrations
 
