@@ -22,6 +22,7 @@ export function OwnerPage() {
   const [orders, setOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [feedback, setFeedback] = useState([]);
+  const [loadError, setLoadError] = useState("");
   const [reportedOnly, setReportedOnly] = useState(false);
   const [deleteRev, setDeleteRev] = useState(null);
   const [deleteBook, setDeleteBook] = useState(null);
@@ -44,6 +45,7 @@ export function OwnerPage() {
 
   const loadOwnerData = useCallback(async () => {
     if (!isOwner) return;
+    setLoadError("");
     try {
       const [a, bu, bo, o, r, fb] = await Promise.all([
         apiRequest("/api/owner/analytics"),
@@ -59,8 +61,8 @@ export function OwnerPage() {
       setOrders(o.orders || []);
       setReviews(r.reviews || []);
       setFeedback(fb.feedback || []);
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      setLoadError(err.message || "Could not load owner analytics.");
     }
   }, [isOwner, reportedOnly]);
 
@@ -251,9 +253,17 @@ export function OwnerPage() {
       <div className="container" style={{ paddingBottom: 56 }}>
         <div className="page-header">
           <h1 className="page-title">Owner Dashboard (AKASH-001)</h1>
-          <p className="page-subtitle">Store-wide totals, 20% / 80% commission split, ratings moderation, and private seller feedback inbox.</p>
+          <p className="page-subtitle">Store-wide totals — Razorpay ~2% fee comes off first, then 20% Medhira / 80% seller split. Includes ratings moderation and private seller feedback.</p>
         </div>
-        <div className="loading-state">Loading store analytics…</div>
+        {loadError ? (
+          <div className="empty-state" role="alert">
+            <h2>Could not load store analytics</h2>
+            <p>{loadError}</p>
+            <button type="button" className="btn btn-primary" onClick={loadOwnerData}>Try Again</button>
+          </div>
+        ) : (
+          <div className="loading-state" role="status" aria-busy="true">Loading store analytics…</div>
+        )}
       </div>
     );
   }
@@ -280,7 +290,7 @@ export function OwnerPage() {
         <div className="stat-card"><div className="stat-label">Number of Sellers</div><div className="stat-value">{t.sellers_count}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Buyers</div><div className="stat-value">{t.buyers_count}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Books</div><div className="stat-value">{t.books_count}</div></div>
-        <div className="stat-card"><div className="stat-label">Number of Orders</div><div className="stat-value">{t.orders_count}</div></div>
+        <div className="stat-card"><div className="stat-label">Completed Orders</div><div className="stat-value">{t.orders_count}</div></div>
       </div>
 
       <div className="tabs-row" role="tablist">
@@ -288,7 +298,7 @@ export function OwnerPage() {
           ["sellers", `Sellers (${t.sellers_count})`],
           ["buyers", `Buyers (${t.buyers_count})`],
           ["books", `All Books (${t.books_count})`],
-          ["orders", `Orders (${t.orders_count})`],
+          ["orders", `Orders (${t.all_orders_count ?? t.orders_count})`],
           ["reviews", `Ratings Moderation (${t.reviews_count})`],
           ["feedback", `Feedback Inbox (${t.feedback_count})`],
         ].map(([k, label]) => (
