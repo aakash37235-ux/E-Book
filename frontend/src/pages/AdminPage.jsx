@@ -555,6 +555,9 @@ export function AdminPage() {
         </form>
       ) : tab === "orders" ? (
         <div>
+          <p style={{ color: "var(--ink-secondary)", fontSize: "0.88rem", marginBottom: 14 }}>
+            For Razorpay orders, Razorpay&rsquo;s ~2% fee comes off first, then the remaining net amount is split 80% to you and 20% to Medhira (e.g. ₹299 sale → ₹6 fee → ₹293 net → ₹234 yours, ₹59 Medhira). Demo orders have no fee.
+          </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 20 }}>
             <div className="stat-card"><div className="stat-label">Your Gross Sales</div><div className="stat-value">{formatRupees(totalRev)}</div></div>
             <div className="stat-card"><div className="stat-label">Razorpay Fees (~2%)</div><div className="stat-value">{formatRupees(totalFee)}</div></div>

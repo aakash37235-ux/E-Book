@@ -143,6 +143,16 @@ export function CheckoutPage() {
         },
       });
 
+      const expectedPaise = total * 100;
+      if (Number(created.amount) !== expectedPaise) {
+        markOrderFailedSilently(created.razorpay_order_id, "Displayed price mismatch");
+        setError(
+          "A book price changed since you opened checkout. Please refresh the page to confirm the latest total before paying."
+        );
+        setRzpSubmitting(false);
+        return;
+      }
+
       let settled = false;
       const rzp = new window.Razorpay({
         key: created.key_id,
@@ -174,7 +184,7 @@ export function CheckoutPage() {
             if (settled) return;
             settled = true;
             markOrderFailedSilently(created.razorpay_order_id, "Buyer closed checkout modal");
-            setNotice("Payment was cancelled. Your cart is still saved and no book was charged.");
+            setNotice("Payment was cancelled. Your cart is still saved and you were not charged.");
             setRzpSubmitting(false);
           },
         },
