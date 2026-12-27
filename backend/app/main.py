@@ -1071,29 +1071,63 @@ def create_app(
                 detail="Payment signature verification failed. No book was added to your library.",
             )
 
-        items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+        order_id = order.id
+        buyer_user_id = user.id
+        expected_amount_paise = order.total_amount * 100
         expected_ref = f"{rzp_order_id}|{rzp_payment_id}"
 
-        if order.status == "paid":
-            if order.payment_ref != expected_ref:
-                raise HTTPException(status_code=409, detail="This order was already paid with another payment ID.")
+        def _order_payload(ord_obj: Order, ord_items: list[OrderItem]) -> dict:
             return {
                 "order": {
-                    "order_code": order.order_code,
-                    "status": order.status,
-                    "payment_provider": order.payment_provider,
-                    "payment_ref": order.payment_ref,
-                    "total_amount": order.total_amount,
-                    "gateway_fee_total": sum(it.gateway_fee for it in items),
-                    "items": _serialize_order_items(items),
+                    "order_code": ord_obj.order_code,
+                    "status": ord_obj.status,
+                    "payment_provider": ord_obj.payment_provider,
+                    "payment_ref": ord_obj.payment_ref,
+                    "total_amount": ord_obj.total_amount,
+                    "gateway_fee_total": sum(it.gateway_fee for it in ord_items),
+                    "items": _serialize_order_items(ord_items),
                 }
             }
 
-        if "|refunded:" in (order.payment_ref or ""):
-            raise HTTPException(
-                status_code=409,
-                detail="This payment was already refunded because you already owned one of the books.",
+        def _load_fresh_order_and_items(*, lock: bool = False) -> tuple[Order | None, list[OrderItem]]:
+            # End any stale read snapshot (especially on SQLite) before re-reading.
+            db.rollback()
+            stmt = (
+                select(Order)
+                .where(Order.id == order_id)
+                .execution_options(populate_existing=True)
             )
+            if lock and db.get_bind().dialect.name != "sqlite":
+                stmt = stmt.with_for_update()
+            fresh = db.scalar(stmt)
+            if not fresh:
+                return None, []
+            fresh_items = db.scalars(
+                select(OrderItem)
+                .where(OrderItem.order_id == fresh.id)
+                .execution_options(populate_existing=True)
+            ).all()
+            return fresh, fresh_items
+
+        def _paid_or_refunded_outcome(fresh: Order, fresh_items: list[OrderItem]) -> dict | None:
+            if fresh.status == "paid":
+                if fresh.payment_ref != expected_ref:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="This order was already paid with another payment ID.",
+                    )
+                return _order_payload(fresh, fresh_items)
+            if "|refunded:" in (fresh.payment_ref or ""):
+                raise HTTPException(
+                    status_code=409,
+                    detail="This payment was already refunded because you already owned one of the books.",
+                )
+            return None
+
+        items = db.scalars(select(OrderItem).where(OrderItem.order_id == order_id)).all()
+        already_settled = _paid_or_refunded_outcome(order, items)
+        if already_settled is not None:
+            return already_settled
 
         # Confirm directly with Razorpay that the payment is captured for this
         # exact order ID, currency, and amount before unlocking any books.
@@ -1103,7 +1137,6 @@ def create_app(
             # Do NOT mark the order failed on a transient Razorpay API error.
             raise HTTPException(status_code=502, detail=str(exc))
 
-        expected_amount_paise = order.total_amount * 100
         try:
             paid_amount_paise = int(payment.get("amount", -1))
         except (TypeError, ValueError):
@@ -1111,6 +1144,16 @@ def create_app(
         paid_order_id = str(payment.get("order_id") or "")
         paid_currency = str(payment.get("currency") or "").upper()
         paid_status = str(payment.get("status") or "").lower()
+
+        # Re-read the latest order state right after the external HTTP fetch
+        # so a concurrent winning verify is never downgraded or refunded.
+        fresh_order, items = _load_fresh_order_and_items(lock=True)
+        if not fresh_order:
+            raise HTTPException(status_code=404, detail="Razorpay order not found.")
+        order = fresh_order
+        already_settled = _paid_or_refunded_outcome(order, items)
+        if already_settled is not None:
+            return already_settled
 
         if paid_order_id != rzp_order_id or paid_currency != "INR" or paid_amount_paise != expected_amount_paise:
             if order.status == "pending":
@@ -1142,13 +1185,21 @@ def create_app(
         for it in items:
             exists = db.scalar(
                 select(LibraryEntry.id).where(
-                    LibraryEntry.user_id == user.id, LibraryEntry.book_id == it.book_id
+                    LibraryEntry.user_id == buyer_user_id, LibraryEntry.book_id == it.book_id
                 )
             )
             if exists:
+                # Issue #69: re-read order right before refunding so a concurrent
+                # winning verify of THIS exact order/payment returns 200 instead.
+                latest_order, latest_items = _load_fresh_order_and_items(lock=True)
+                if not latest_order:
+                    raise HTTPException(status_code=404, detail="Razorpay order not found.")
+                settled = _paid_or_refunded_outcome(latest_order, latest_items)
+                if settled is not None:
+                    return settled
                 msg = _attempt_duplicate_payment_refund(
                     db=db,
-                    order=order,
+                    order=latest_order,
                     rzp_order_id=rzp_order_id,
                     rzp_payment_id=rzp_payment_id,
                     reason=f"You already own '{it.title_snapshot}'.",
@@ -1158,17 +1209,21 @@ def create_app(
         order.status = "paid"
         order.payment_ref = expected_ref
         for it in items:
-            db.add(LibraryEntry(user_id=user.id, book_id=it.book_id, order_id=order.id))
+            db.add(LibraryEntry(user_id=buyer_user_id, book_id=it.book_id, order_id=order.id))
 
         try:
             db.commit()
         except IntegrityError:
-            db.rollback()
-            order = db.get(Order, order.id)
-            if order:
+            latest_order, latest_items = _load_fresh_order_and_items(lock=True)
+            if latest_order:
+                # Issue #69: if the concurrent winner was THIS exact order/payment,
+                # return the paid order cleanly instead of refunding it!
+                settled = _paid_or_refunded_outcome(latest_order, latest_items)
+                if settled is not None:
+                    return settled
                 msg = _attempt_duplicate_payment_refund(
                     db=db,
-                    order=order,
+                    order=latest_order,
                     rzp_order_id=rzp_order_id,
                     rzp_payment_id=rzp_payment_id,
                     reason="You already own one of these books.",
@@ -1176,17 +1231,7 @@ def create_app(
                 raise HTTPException(status_code=409, detail=msg)
             raise HTTPException(status_code=409, detail="You already own one of these books.")
 
-        return {
-            "order": {
-                "order_code": order.order_code,
-                "status": order.status,
-                "payment_provider": order.payment_provider,
-                "payment_ref": order.payment_ref,
-                "total_amount": order.total_amount,
-                "gateway_fee_total": sum(it.gateway_fee for it in items),
-                "items": _serialize_order_items(items),
-            }
-        }
+        return _order_payload(order, items)
 
     @app.post("/api/checkout/razorpay/fail")
     def razorpay_mark_failed(

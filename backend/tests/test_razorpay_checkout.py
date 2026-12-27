@@ -498,6 +498,76 @@ def test_rate_limit_and_non_json_200_from_razorpay(tmp_path: Path, monkeypatch: 
         engine.dispose()
 
 
+def test_concurrent_double_verify_never_refunds_paid_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Issue #69: two simultaneous verifies of the same order+payment must both
+    succeed (200, paid) with zero refunds and exactly 1 library entry."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    barrier = threading.Barrier(2, timeout=5.0)
+    refunds = []
+
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+        return {"id": "order_race_001", "amount": amount_paise, "currency": currency, "status": "created"}
+
+    def fake_fetch_payment(cfg, *, payment_id):
+        # Force both requests past the initial already-paid check at the exact same moment.
+        barrier.wait()
+        return {
+            "id": payment_id,
+            "order_id": "order_race_001",
+            "amount": 29900,
+            "currency": "INR",
+            "status": "captured",
+        }
+
+    def fake_refund(cfg, *, payment_id, amount_paise, notes=None):
+        refunds.append({"payment_id": payment_id, "amount_paise": amount_paise})
+        return {"id": "rfnd_race_should_never_happen", "status": "processed"}
+
+    monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)
+    monkeypatch.setattr("app.main.fetch_razorpay_payment", fake_fetch_payment)
+    monkeypatch.setattr("app.main.refund_razorpay_payment", fake_refund)
+
+    app, engine, _ = _build_app(tmp_path)
+    try:
+        owner, _, book_id = _setup_owner_seller_and_299_book(app)
+        c1 = TestClient(app)
+        assert c1.post("/api/auth/signup", json={"name": "Meera", "email": "meera@example.com", "password": "password123"}).status_code == 201
+        cookies = dict(c1.cookies)
+
+        created = c1.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).json()
+        assert created["razorpay_order_id"] == "order_race_001"
+        sig = _make_signature(FAKE_TEST_SECRET, "order_race_001", "pay_race_001")
+        payload = {
+            "razorpay_order_id": "order_race_001",
+            "razorpay_payment_id": "pay_race_001",
+            "razorpay_signature": sig,
+        }
+
+        def do_verify():
+            client = TestClient(app, cookies=cookies)
+            resp = client.post("/api/checkout/razorpay/verify", json=payload)
+            return resp.status_code, resp.json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(do_verify)
+            f2 = pool.submit(do_verify)
+            r1 = f1.result()
+            r2 = f2.result()
+
+        assert refunds == [], f"Unexpected refund on legitimate double-verify: {refunds}"
+        assert r1[0] == 200 and r1[1]["order"]["status"] == "paid", r1
+        assert r2[0] == 200 and r2[1]["order"]["status"] == "paid", r2
+        assert len(c1.get("/api/library").json()["entries"]) == 1
+        owner_orders = owner.get("/api/owner/orders").json()["orders"]
+        assert len(owner_orders) == 1
+        assert owner_orders[0]["status"] == "paid"
+        assert owner_orders[0]["payment_ref"] == "order_race_001|pay_race_001"
+    finally:
+        engine.dispose()
+
+
 def test_schema_migration_adds_gateway_fee_to_existing_table(tmp_path: Path):
     from app.database import create_app_engine, ensure_schema_migrations
 
