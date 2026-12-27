@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 export function OwnerPage() {
   const { user, authLoaded, setUser, refreshLibrary, showToast } = useStore();
   const [setupStatus, setSetupStatus] = useState(null);
+  const [setupError, setSetupError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [setupKey, setSetupKey] = useState("");
@@ -23,15 +24,23 @@ export function OwnerPage() {
   const [feedback, setFeedback] = useState([]);
   const [reportedOnly, setReportedOnly] = useState(false);
   const [deleteRev, setDeleteRev] = useState(null);
+  const [deleteBook, setDeleteBook] = useState(null);
 
   const isOwner = user && user.role === "owner" && user.seller_id === "AKASH-001";
 
-  useEffect(() => {
-    applyPageSeo({ title: "Owner Dashboard (AKASH-001) — Medhira E-Book Store", description: "Owner dashboard for Medhira E-Book Store.", path: "/owner", noindex: true });
+  const loadSetupStatus = useCallback(() => {
+    setSetupError("");
     apiRequest("/api/owner/setup-status")
       .then((d) => setSetupStatus(d))
-      .catch(() => setSetupStatus({ configured: true, requires_setup_key: false }));
+      // A failed check must never look like "already configured" — that
+      // would hide the setup form on a fresh install with a down backend.
+      .catch((err) => setSetupError(err.message || "Could not reach the server."));
   }, []);
+
+  useEffect(() => {
+    applyPageSeo({ title: "Owner Dashboard (AKASH-001) — Medhira E-Book Store", description: "Owner dashboard for Medhira E-Book Store.", path: "/owner", noindex: true });
+    loadSetupStatus();
+  }, [loadSetupStatus]);
 
   const loadOwnerData = useCallback(async () => {
     if (!isOwner) return;
@@ -109,6 +118,32 @@ export function OwnerPage() {
     }
   };
 
+  const handleToggleBook = async (b) => {
+    try {
+      await apiRequest(`/api/owner/books/${encodeURIComponent(b.id)}/visibility`, {
+        method: "PATCH",
+        body: { is_hidden: !b.is_hidden },
+      });
+      showToast(b.is_hidden ? "Book is now visible." : "Book hidden from store.");
+      await loadOwnerData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleDeleteBook = async () => {
+    if (!deleteBook) return;
+    const id = deleteBook.id;
+    setDeleteBook(null);
+    try {
+      await apiRequest(`/api/owner/books/${encodeURIComponent(id)}`, { method: "DELETE" });
+      showToast("Book removed from store (existing buyers keep their copy).");
+      await loadOwnerData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
   const handleDeleteReview = async () => {
     if (!deleteRev) return;
     const id = deleteRev.id;
@@ -122,8 +157,23 @@ export function OwnerPage() {
     }
   };
 
-  if (!authLoaded || !setupStatus) {
+  if (!authLoaded || (!setupStatus && !setupError)) {
     return <div className="container loading-state">Checking owner access…</div>;
+  }
+
+  if (setupError) {
+    return (
+      <div className="container narrow-wrap">
+        <div className="page-header">
+          <h1 className="page-title">Owner Dashboard (AKASH-001)</h1>
+        </div>
+        <div className="empty-state">
+          <h2>Could not reach the server</h2>
+          <p>{setupError} Owner setup status is unknown — please try again.</p>
+          <button type="button" className="btn btn-primary" onClick={loadSetupStatus}>Try Again</button>
+        </div>
+      </div>
+    );
   }
 
   if (!setupStatus.configured) {
@@ -235,11 +285,11 @@ export function OwnerPage() {
       <div className="tabs-row" role="tablist">
         {[
           ["sellers", `Sellers (${t.sellers_count})`],
-          ["buyers", `Buyers (${buyers.length})`],
-          ["books", `All Books (${books.length})`],
-          ["orders", `Orders (${orders.length})`],
-          ["reviews", `Ratings Moderation (${reviews.length})`],
-          ["feedback", `Feedback Inbox (${feedback.length})`],
+          ["buyers", `Buyers (${t.buyers_count})`],
+          ["books", `All Books (${t.books_count})`],
+          ["orders", `Orders (${t.orders_count})`],
+          ["reviews", `Ratings Moderation (${t.reviews_count})`],
+          ["feedback", `Feedback Inbox (${t.feedback_count})`],
         ].map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={`tab-btn${tab === k ? " is-active" : ""}`} onClick={() => setTab(k)}>
             {label}
@@ -284,7 +334,15 @@ export function OwnerPage() {
                   Managed by {b.seller.seller_id} • {b.category} • {formatRupees(b.price)}
                 </p>
               </div>
-              <Link to={`/book/${encodeURIComponent(b.id)}`} className="btn btn-secondary btn-sm">View</Link>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
+                <Link to={`/book/${encodeURIComponent(b.id)}`} className="btn btn-secondary btn-sm">View</Link>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleToggleBook(b)}>
+                  {b.is_hidden ? "Show on Store" : "Hide"}
+                </button>
+                <button type="button" className="btn btn-danger btn-sm" onClick={() => setDeleteBook(b)}>
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -367,6 +425,20 @@ export function OwnerPage() {
         danger
         onCancel={() => setDeleteRev(null)}
         onConfirm={handleDeleteReview}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteBook)}
+        title="Delete book?"
+        message={
+          deleteBook
+            ? `Delete "${deleteBook.title}" from the store? Buyers who already bought it will keep it in their library and can still read it.`
+            : ""
+        }
+        confirmLabel="Delete Book"
+        cancelLabel="Cancel"
+        danger
+        onCancel={() => setDeleteBook(null)}
+        onConfirm={handleDeleteBook}
       />
     </div>
   );

@@ -70,6 +70,8 @@ export function AccountPage() {
         body: { email },
       });
       setNotice(res.message);
+      // Take the user straight to the OTP form — no hunting for the tab.
+      setTab("reset");
     } catch (err) {
       setError(err.message);
     }

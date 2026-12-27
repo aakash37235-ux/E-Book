@@ -9,12 +9,25 @@ export function CartPage() {
   const { cartIds, removeFromCart } = useStore();
   const [allBooks, setAllBooks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     applyPageSeo({ title: "Shopping Cart — Medhira E-Book Store", description: "Review your selected ebooks before demo checkout.", path: "/cart", noindex: true });
     apiRequest("/api/books")
-      .then((d) => setAllBooks(d.books || []))
+      .then((d) => {
+        const books = d.books || [];
+        setAllBooks(books);
+        // Drop cart ids that no longer resolve (deleted books). Only after a
+        // successful load — never wipe the cart because the catalogue failed.
+        const known = new Set(books.map((b) => b.id));
+        cartIds.forEach((id) => {
+          if (!known.has(id)) removeFromCart(id);
+        });
+      })
+      .catch((err) => setLoadError(err.message || "Could not load the catalogue."))
       .finally(() => setLoading(false));
+    // Run once on mount: cartIds/removeFromCart are intentionally not deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const items = cartIds
@@ -25,6 +38,21 @@ export function CartPage() {
   const savings = Math.max(0, mrpTotal - total);
 
   if (loading) return <div className="container loading-state">Loading your cart…</div>;
+
+  if (loadError) {
+    return (
+      <div className="container">
+        <div className="page-header">
+          <h1 className="page-title">Shopping Cart</h1>
+        </div>
+        <div className="empty-state">
+          <h2>Could not load your cart</h2>
+          <p>{loadError} Your saved cart is untouched — please try again.</p>
+          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Try Again</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="container">

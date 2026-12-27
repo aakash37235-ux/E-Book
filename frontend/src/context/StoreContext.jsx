@@ -19,6 +19,7 @@ export function StoreProvider({ children }) {
   const [authLoaded, setAuthLoaded] = useState(false);
   const [cartIds, setCartIds] = useState(readCart);
   const [libraryIds, setLibraryIds] = useState([]);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
 
@@ -31,13 +32,18 @@ export function StoreProvider({ children }) {
   const refreshLibrary = useCallback(async (activeUser) => {
     if (!activeUser) {
       setLibraryIds([]);
+      setLibraryLoaded(false);
       return;
     }
     try {
       const data = await apiRequest("/api/library");
       setLibraryIds((data.entries || []).map((e) => e.book.id));
+      setLibraryLoaded(true);
     } catch {
+      // Library unknown (e.g. backend down): fail open on the cart — do NOT
+      // treat an empty list as "owns nothing" and wipe the cart.
       setLibraryIds([]);
+      setLibraryLoaded(false);
     }
   }, []);
 
@@ -50,6 +56,7 @@ export function StoreProvider({ children }) {
     } catch {
       setUser(null);
       setLibraryIds([]);
+      setLibraryLoaded(false);
     } finally {
       setAuthLoaded(true);
     }
@@ -66,6 +73,16 @@ export function StoreProvider({ children }) {
       // Ignore blocked storage in strict private mode
     }
   }, [cartIds]);
+
+  // Drop books from the cart once we KNOW the buyer already owns them
+  // (e.g. bought in another tab). Only runs after a successful library load.
+  useEffect(() => {
+    if (!user || !libraryLoaded || libraryIds.length === 0) return;
+    setCartIds((prev) => {
+      const pruned = prev.filter((id) => !libraryIds.includes(id));
+      return pruned.length === prev.length ? prev : pruned;
+    });
+  }, [user, libraryLoaded, libraryIds]);
 
   useEffect(() => {
     const onPrompt = (e) => {
@@ -86,13 +103,15 @@ export function StoreProvider({ children }) {
 
   const addToCart = useCallback(
     (bookId) => {
-      setCartIds((prev) => {
-        if (prev.includes(bookId)) return prev;
-        return [...prev, bookId];
-      });
+      if (libraryIds.includes(bookId)) {
+        showToast("You already own this book — find it in My Library.");
+        return;
+      }
+      if (cartIds.includes(bookId)) return;
+      setCartIds((prev) => [...prev, bookId]);
       showToast("Added to your cart.");
     },
-    [showToast]
+    [showToast, cartIds, libraryIds]
   );
 
   const removeFromCart = useCallback((bookId) => {

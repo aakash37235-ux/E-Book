@@ -52,7 +52,7 @@ export function Footer() {
             <li><Link to="/owner">Owner Dashboard</Link></li>
           </ul>
           <p className="footer-note" style={{ marginTop: 10 }}>
-            All 15 sample books and invented seller ratings (except AKASH-001) are for preview.
+            Sample books and invented seller ratings (except AKASH-001) are for preview.
           </p>
         </div>
       </div>
