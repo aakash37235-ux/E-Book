@@ -73,6 +73,7 @@ from app.schemas import (
     ReviewModerationRequest,
     ReviewReportRequest,
     ReviewRequest,
+    SellerProfileUpdateRequest,
     SellerSignupRequest,
     SigninRequest,
     SignupRequest,
@@ -107,6 +108,8 @@ def _serialize_user(user: User) -> dict:
         "email": user.email,
         "role": user.role,
         "seller_id": user.seller_id,
+        "shop_name": user.shop_name,
+        "address": user.address,
         "city": user.city,
         "mobile": user.mobile,
     }
@@ -114,8 +117,6 @@ def _serialize_user(user: User) -> dict:
 
 def _serialize_book(book: Book, *, include_owner_fields: bool = False) -> dict:
     discount = round(((book.mrp - book.price) / book.mrp) * 100) if book.mrp > 0 else 0
-    # Buyers only see seller_id on b01 (display_is_new=True), preserving the display rule.
-    public_seller_id = book.seller_id if (include_owner_fields or book.display_is_new) else None
     out = {
         "id": book.id,
         "title": book.title,
@@ -139,7 +140,9 @@ def _serialize_book(book: Book, *, include_owner_fields: bool = False) -> dict:
         "is_deleted": book.is_deleted,
         "seller": {
             "name": book.display_seller_name,
-            "seller_id": public_seller_id,
+            "seller_id": book.seller_id,
+            "shop_name": book.display_shop_name,
+            "address": book.display_address,
             "city": book.display_city,
             "is_new": book.display_is_new,
             "badge": book.display_badge,
@@ -382,6 +385,8 @@ def create_app(
             password_hash=hash_password(payload.password),
             role="seller",
             seller_id=seller_id,
+            shop_name=payload.shop_name.strip() or None,
+            address=payload.address.strip() or None,
             city=payload.city,
             mobile=payload.mobile,
         )
@@ -574,6 +579,8 @@ def create_app(
             id=book_id,
             seller_id=seller.seller_id,
             display_seller_name=seller.name,
+            display_shop_name=seller.shop_name,
+            display_address=seller.address,
             display_city=seller.city or "India",
             display_is_new=True,
             display_badge="New seller",
@@ -595,6 +602,36 @@ def create_app(
         db.commit()
         db.refresh(book)
         return {"book": _serialize_book(book, include_owner_fields=True)}
+
+    @app.patch("/api/seller/profile")
+    def update_seller_profile(
+        payload: SellerProfileUpdateRequest,
+        seller: User = Depends(require_seller),
+        db: Session = Depends(get_db),
+    ):
+        """Allow a seller (including AKASH-001) to edit their shop name and public address."""
+        seller.shop_name = payload.shop_name.strip()
+        seller.address = payload.address.strip()
+        if payload.city is not None and payload.city.strip():
+            seller.city = payload.city.strip()
+
+        # Sync to the seller's own books (and b01 for AKASH-001, leaving invented
+        # display details on b02-b15 untouched per Issue #40 / #80).
+        owned_books = db.scalars(
+            select(Book).where(
+                Book.seller_id == seller.seller_id,
+                or_(Book.is_sample.is_(False), Book.display_is_new.is_(True)),
+            )
+        ).all()
+        for b in owned_books:
+            b.display_shop_name = seller.shop_name
+            b.display_address = seller.address
+            if payload.city is not None and payload.city.strip():
+                b.display_city = seller.city
+
+        db.commit()
+        db.refresh(seller)
+        return {"user": _serialize_user(seller)}
 
     @app.patch("/api/books/{book_id}")
     def update_book(

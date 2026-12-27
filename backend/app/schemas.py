@@ -21,6 +21,8 @@ class SellerSignupRequest(StrictModel):
     city: str = Field(min_length=2, max_length=120)
     mobile: str = Field(min_length=10, max_length=20)
     owns_rights: bool
+    shop_name: str = Field(default="", max_length=160)
+    address: str = Field(default="", max_length=400)
 
     @field_validator("mobile")
     @classmethod
@@ -36,6 +38,12 @@ class SellerSignupRequest(StrictModel):
         if not v:
             raise ValueError("You must confirm you own rights to sell your books.")
         return v
+
+
+class SellerProfileUpdateRequest(StrictModel):
+    shop_name: str = Field(min_length=2, max_length=160)
+    address: str = Field(min_length=5, max_length=400)
+    city: str | None = Field(default=None, min_length=2, max_length=120)
 
 
 class SigninRequest(StrictModel):
