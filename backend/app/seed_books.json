@@ -19,7 +19,9 @@
       "isNew": true,
       "badge": "New seller",
       "rating": null,
-      "ratingCount": 0
+      "ratingCount": 0,
+      "shopName": null,
+      "address": null
     },
     "description": "When an architect inherits a sunlit tiled house near the coast of Mylapore, she finds seven unopened envelopes tucked behind a wooden archway. Tied with faded twine and scented faintly of jasmine, each letter traces a forgotten monsoon friendship across thirty years. Warm, tender, and deeply evocative of South Indian evenings, this debut novel asks what we keep when the rain finally stops.",
     "samplePages": [
@@ -69,7 +71,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.7,
-      "ratingCount": 142
+      "ratingCount": 142,
+      "shopName": "Deccan Desk Bookshop",
+      "address": "14 Sample Arcade, FC Road, Pune, Maharashtra 411004"
     },
     "description": "You do not need complicated spreadsheets to feel calm about your salary. The Rupee Notebook introduces a plain, pen-and-paper rhythm designed for Indian households—tracking weekly spends, building a steady rainy-day cushion, and planning small goals without guilt. Clear checklists and real-feeling practice worksheets make it an easy weekend read.",
     "samplePages": [
@@ -119,7 +123,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.8,
-      "ratingCount": 216
+      "ratingCount": 216,
+      "shopName": "Banyan Leaf Reading Room",
+      "address": "22 Demo Lane, Indiranagar, Bengaluru, Karnataka 560038"
     },
     "description": "Tired of waking up straight into buzzing notifications and rushed to-do lists? Quiet Mornings, Clear Mind offers twenty-one gentle morning experiments—from fifteen-minute screen-free walks to single-page journaling—that help you start the day feeling grounded instead of behind. Short chapters, warm tone, zero preachy advice.",
     "samplePages": [
@@ -169,7 +175,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.9,
-      "ratingCount": 318
+      "ratingCount": 318,
+      "shopName": "Riverbend Book House",
+      "address": "9 Fiction Row, College Street, Kolkata, West Bengal 700073"
     },
     "description": "Every autumn along a foggy riverbank, old craftsman Bimal folds translucent paper lanterns that refuse to blow out in the river wind. When a curious young apprentice asks where the secret parchment comes from, she uncovers a glowing mystery linking river boatmen, lost maps, and a promise made beneath the bridge.",
     "samplePages": [
@@ -219,7 +227,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.6,
-      "ratingCount": 184
+      "ratingCount": 184,
+      "shopName": "Pink City Books & Prints",
+      "address": "18 Example Plaza, MI Road, Jaipur, Rajasthan 302001"
     },
     "description": "A down-to-earth handbook for first-time shopkeepers, home bakers, and independent online sellers across India. Learn how to price products fairly, keep stock moving without tying up cash, write honest product notes, and turn a first buyer into a loyal regular—explained in plain everyday English.",
     "samplePages": [
@@ -269,7 +279,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.8,
-      "ratingCount": 275
+      "ratingCount": 275,
+      "shopName": "Backwater Stories Bookshop",
+      "address": "7 Preview Quay, Fort Kochi, Kochi, Kerala 682001"
     },
     "description": "Every Saturday after afternoon rain, a tiny red-and-brass steam train puffs right off the hilltops and onto a track of fluffy white clouds! Join young Pipo as he collects lost raindrops, waves to green palm valleys far below, and discovers that the best ticket is a curious heart. Ideal for ages 4–9.",
     "samplePages": [
@@ -319,7 +331,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.5,
-      "ratingCount": 64
+      "ratingCount": 64,
+      "shopName": "Charminar Corner Books",
+      "address": "31 Sample Street, Banjara Hills, Hyderabad, Telangana 500034"
     },
     "description": "A bilingual collection of short reflective essays and folk-inspired tales written in warm everyday Hindi with helpful English reading notes alongside. Set around ancient sandstone stepwells glowing with evening clay lamps, each story celebrates neighbours, memory, craft, and quiet wonder.",
     "samplePages": [
@@ -369,7 +383,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.6,
-      "ratingCount": 93
+      "ratingCount": 93,
+      "shopName": "Sabarmati Book Studio",
+      "address": "5 Demo Court, Navrangpura, Ahmedabad, Gujarat 380009"
     },
     "description": "Full of good starts and half-finished notebooks? The Habit of Finishing teaches a simple stair-step method to move projects from exciting idea to completed work—without burning out. Packed with tiny daily wins, honest stories, and realistic milestones for students, makers, and busy professionals.",
     "samplePages": [
@@ -419,7 +435,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.7,
-      "ratingCount": 112
+      "ratingCount": 112,
+      "shopName": "Gomti Ink Bookshop",
+      "address": "12 Fiction Marg, Hazratganj, Lucknow, Uttar Pradesh 226001"
     },
     "description": "Mithu, a bright green parakeet with a penchant for sweet summer snacks, draws a zig-zag treasure map leading to the juiciest mango tree in the orchard! Along the stone path, she teams up with a sleepy tortoise and a shy butterfly to learn that sharing the harvest tastes twice as sweet.",
     "samplePages": [
@@ -469,7 +487,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.9,
-      "ratingCount": 409
+      "ratingCount": 409,
+      "shopName": "Chamundi Readers Guild",
+      "address": "27 Example Avenue, Saraswathipuram, Mysuru, Karnataka 570009"
     },
     "description": "Winner of the invented Coastal Writers Prize, this sweeping literary novel follows two sisters—one a master handloom weaver of indigo silk, the other a fearless coastal navigator—whose lives weave back together under a lantern-bright sky. Lush imagery, unforgettable characters, and a soaring sense of home.",
     "samplePages": [
@@ -519,7 +539,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.8,
-      "ratingCount": 157
+      "ratingCount": 157,
+      "shopName": "Brahmaputra Book Depot",
+      "address": "16 Preview Path, Zoo Road, Guwahati, Assam 781024"
     },
     "description": "A luminous parallel-text collection celebrating misty tea hills, bamboo courtyards, and river songs of the Northeast. Presented with poetic Assamese verses beside smooth English translations so new readers and fluent speakers alike can savour every breeze and blossom.",
     "samplePages": [
@@ -569,7 +591,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.7,
-      "ratingCount": 231
+      "ratingCount": 231,
+      "shopName": "Shivalik Print Bookshop",
+      "address": "8 Sample Block, Sector 17, Chandigarh 160017"
     },
     "description": "Honoured in our sample Readers' Choice list, this warm and realistic guide shows Indian families how to clear nagging credit balances using simple glass-jar buckets, calm monthly conversations over tea, and step-by-step payoff snowballs. Zero jargon, maximum relief.",
     "samplePages": [
@@ -619,7 +643,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.8,
-      "ratingCount": 163
+      "ratingCount": 163,
+      "shopName": "Little Lantern Story Shop",
+      "address": "4 Demo Walk, Panampilly Nagar, Kochi, Kerala 682036"
     },
     "description": "A gentle picture story for ages 3-7. Every night Milo folds a paper moon and hangs it above his little house, until one evening the real moon goes missing from the sky. With his paper moon in hand, Milo tiptoes past sleeping rooftops to find out where the moon has gone. Big pictures, few words, and a soft ending to read before bed.",
     "samplePages": [
@@ -669,7 +695,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.9,
-      "ratingCount": 201
+      "ratingCount": 201,
+      "shopName": "Peacock Feather Bookshop",
+      "address": "21 Fiction Enclave, Malviya Nagar, Jaipur, Rajasthan 302017"
     },
     "description": "A bright animal picture book for ages 3-8. Nila the elephant loves colours, but her grey jungle feels dull after the monsoon. With a trunk full of paint and help from her animal friends, Nila paints the biggest rainbow the river has ever seen. Big pictures on every page, with a short, happy story to read aloud together.",
     "samplePages": [
@@ -719,7 +747,9 @@
       "isNew": false,
       "badge": null,
       "rating": 4.7,
-      "ratingCount": 98
+      "ratingCount": 98,
+      "shopName": "Marina Shore Bookshop",
+      "address": "11 Example Promenade, Mylapore, Chennai, Tamil Nadu 600004"
     },
     "description": "A picture walk along Marina Beach in Chennai, for ages 4-9. Join two children and their grandmother on an early morning walk — fishing boats coming home, kites over the sand, filter coffee at a little stall, and the lighthouse winking as evening falls. Big pictures of Chennai on every page, with a short story to read aloud together.",
     "samplePages": [

@@ -8,6 +8,8 @@ export function SellPage() {
   const navigate = useNavigate();
   const { user, setUser, refreshLibrary, showToast } = useStore();
   const [name, setName] = useState("");
+  const [shopName, setShopName] = useState("");
+  const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
@@ -29,7 +31,7 @@ export function SellPage() {
         </div>
         <div className="panel">
           <p style={{ marginBottom: 18, color: "var(--ink-secondary)" }}>
-            Open your Seller Dashboard to add books, upload covers/PDFs, track orders, and manage reviews.
+            Open your Seller Dashboard to add books, update your shop details, upload covers/PDFs, track orders, and manage reviews.
           </p>
           <Link to="/admin" className="btn btn-primary btn-lg btn-block">Open Seller Dashboard</Link>
         </div>
@@ -44,7 +46,16 @@ export function SellPage() {
     try {
       const res = await apiRequest("/api/auth/seller-signup", {
         method: "POST",
-        body: { name, city, mobile, email, password, owns_rights: ownsRights },
+        body: {
+          name,
+          shop_name: shopName,
+          address,
+          city,
+          mobile,
+          email,
+          password,
+          owns_rights: ownsRights,
+        },
       });
       setUser(res.user);
       await refreshLibrary(res.user);
@@ -67,25 +78,36 @@ export function SellPage() {
       </div>
 
       <div className="info-box" role="note">
-        <strong>Passwords hashed securely with Argon2id.</strong> Your mobile number is saved for contact only — no SMS is ever sent.
+        <strong>Passwords hashed securely with Argon2id.</strong> Your email and mobile number are kept private (contact only — no SMS is ever sent) and are never shown on book pages.
       </div>
 
       <form className="panel" onSubmit={handleSubmit}>
         {error && <div className="form-message is-error" role="alert">{error}</div>}
         <div className="form-group">
-          <label className="form-label" htmlFor="sel-name">Your Name or Press Name</label>
-          <input id="sel-name" className="form-input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya Publications" required />
+          <label className="form-label" htmlFor="sel-shop">Book Shop Name</label>
+          <input id="sel-shop" className="form-input" minLength={2} maxLength={160} value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="e.g. Priya Book House" required />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="sel-name">Seller Name</label>
+          <input id="sel-name" className="form-input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya Raman" required />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="sel-address">Business / Shop Address (shown to buyers on your book pages)</label>
+          <textarea id="sel-address" className="form-textarea" minLength={5} maxLength={400} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Shop number, street, area, city, state, PIN" required />
+          <p className="form-hint" style={{ fontSize: "0.84rem", color: "var(--ink-muted)", marginTop: 4 }}>
+            Buyers see your book shop name, seller name, Seller ID, and this address in the &ldquo;About the seller&rdquo; section before buying.
+          </p>
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="sel-city">City &amp; State (India)</label>
           <input id="sel-city" className="form-input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Madurai, Tamil Nadu" required />
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="sel-mobile">Mobile Number (contact only — no SMS)</label>
+          <label className="form-label" htmlFor="sel-mobile">Mobile Number (private — contact only, no SMS)</label>
           <input id="sel-mobile" type="tel" className="form-input" autoComplete="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="e.g. 9876543210" required />
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="sel-email">Email Address</label>
+          <label className="form-label" htmlFor="sel-email">Email Address (private — never shown to buyers)</label>
           <input id="sel-email" type="email" className="form-input" autoComplete="email" spellCheck="false" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
         </div>
         <div className="form-group">

@@ -165,6 +165,11 @@ export function BookPage() {
             {savings > 0 && <p className="detail-savings">You save {formatRupees(savings)} on this digital edition.</p>}
           </div>
 
+          <p className="sold-by-inline">
+            Sold by: <strong>{book.seller.shop_name || book.seller.name}</strong> — Price set by seller ·{" "}
+            <a href="#about-the-seller">About the seller</a>
+          </p>
+
           <div className="detail-cta-row">
             {owned ? (
               <Link to="/library" className="btn btn-forest btn-lg">Read in My Library</Link>
@@ -189,23 +194,40 @@ export function BookPage() {
             )}
           </div>
 
-          <div className="seller-card">
-            <div className="seller-card-head">Sold by</div>
-            <div className="seller-name">{book.seller.name}</div>
-            <div className="seller-meta-row">
+          <section className="seller-card" id="about-the-seller" aria-labelledby="about-seller-heading">
+            <div className="seller-card-head" id="about-seller-heading">About the seller</div>
+            <div className="seller-name">{book.seller.shop_name || book.seller.name}</div>
+            <div className="seller-meta-row" style={{ marginBottom: 10 }}>
               {book.seller.is_new ? (
-                <>
-                  <span className="seller-badge">{book.seller.badge || "New seller"}</span>
-                  <span>Seller ID: <strong>{book.seller.seller_id}</strong></span>
-                </>
+                <span className="seller-badge">{book.seller.badge || "New seller"}</span>
               ) : (
                 <span className="seller-rating">
                   ★ {book.seller.rating} ({book.seller.rating_count} ratings)
                 </span>
               )}
-              <span>{book.seller.city}</span>
+              <span>Seller ID: <strong>{book.seller.seller_id}</strong></span>
             </div>
-          </div>
+            <dl className="about-seller-grid">
+              {book.seller.shop_name && (
+                <div>
+                  <dt>Book shop</dt>
+                  <dd>{book.seller.shop_name}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Seller name</dt>
+                <dd>{book.seller.name}</dd>
+              </div>
+              <div>
+                <dt>Seller ID</dt>
+                <dd>{book.seller.seller_id}</dd>
+              </div>
+              <div>
+                <dt>{book.seller.address ? "Address" : "Location"}</dt>
+                <dd>{book.seller.address || book.seller.city}</dd>
+              </div>
+            </dl>
+          </section>
 
           <section style={{ marginTop: 22 }}>
             <h2 className="section-title" style={{ fontSize: "1.2rem", marginBottom: 8 }}>About this e-book</h2>

@@ -63,7 +63,22 @@ export function AdminPage() {
   const [passNotice, setPassNotice] = useState("");
   const [passErr, setPassErr] = useState("");
 
+  const [showShopPanel, setShowShopPanel] = useState(false);
+  const [shopName, setShopName] = useState("");
+  const [shopAddress, setShopAddress] = useState("");
+  const [shopCity, setShopCity] = useState("");
+  const [shopNotice, setShopNotice] = useState("");
+  const [shopErr, setShopErr] = useState("");
+
   const isSeller = user && (user.role === "seller" || user.role === "owner");
+
+  useEffect(() => {
+    if (user) {
+      setShopName(user.shop_name || "");
+      setShopAddress(user.address || "");
+      setShopCity(user.city || "");
+    }
+  }, [user]);
 
   const loadDashboard = useCallback(async () => {
     if (!isSeller) return;
@@ -359,12 +374,71 @@ export function AdminPage() {
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {user.role === "owner" && <Link to="/owner" className="btn btn-forest btn-sm">Owner Dashboard</Link>}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setShopErr("");
+                setShopNotice("");
+                setShowShopPanel((v) => !v);
+              }}
+            >
+              Shop Details
+            </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowPassPanel((v) => !v)}>
               Change Passcode
             </button>
           </div>
         </div>
       </div>
+
+      {showShopPanel && (
+        <section className="panel" style={{ marginBottom: 20, maxWidth: 520 }}>
+          <h2 className="section-title" style={{ fontSize: "1.1rem", marginBottom: 6 }}>Shop Details (About the seller)</h2>
+          <p style={{ color: "var(--ink-secondary)", fontSize: "0.86rem", marginBottom: 12 }}>
+            Buyers see your book shop name, seller name, Seller ID, and address on your book pages before buying. Your email and mobile remain private.
+          </p>
+          {shopErr && <div className="form-message is-error" role="alert">{shopErr}</div>}
+          {shopNotice && <div className="form-message is-success" role="status">{shopNotice}</div>}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setShopErr("");
+              setShopNotice("");
+              try {
+                const res = await apiRequest("/api/seller/profile", {
+                  method: "PATCH",
+                  body: {
+                    shop_name: shopName,
+                    address: shopAddress,
+                    city: shopCity.trim() || undefined,
+                  },
+                });
+                setUser(res.user);
+                setShopNotice("Shop details updated on your book pages.");
+                showToast("Shop details saved.");
+                await loadDashboard();
+              } catch (err) {
+                setShopErr(err.message);
+              }
+            }}
+          >
+            <div className="form-group">
+              <label className="form-label" htmlFor="sp-shop">Book Shop Name</label>
+              <input id="sp-shop" className="form-input" minLength={2} maxLength={160} value={shopName} onChange={(e) => setShopName(e.target.value)} required />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="sp-address">Business / Shop Address (shown to buyers on your book pages)</label>
+              <textarea id="sp-address" className="form-textarea" minLength={5} maxLength={400} value={shopAddress} onChange={(e) => setShopAddress(e.target.value)} required />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="sp-city">City &amp; State</label>
+              <input id="sp-city" className="form-input" minLength={2} maxLength={120} value={shopCity} onChange={(e) => setShopCity(e.target.value)} required />
+            </div>
+            <button type="submit" className="btn btn-primary btn-sm">Save Shop Details</button>
+          </form>
+        </section>
+      )}
 
       {showPassPanel && (
         <section className="panel" style={{ marginBottom: 20, maxWidth: 460 }}>

@@ -26,6 +26,8 @@ def _apply_seed_fields(book: Book, item: dict) -> None:
     # while b02-b15 preserve their original invented buyer-facing seller name/rating/city.
     book.seller_id = seller.get("sellerId") or OWNER_SELLER_ID
     book.display_seller_name = seller.get("name") or "Medhira Seller"
+    book.display_shop_name = seller.get("shopName")
+    book.display_address = seller.get("address")
     book.display_city = seller.get("city") or "India"
     book.display_is_new = bool(seller.get("isNew"))
     book.display_badge = seller.get("badge")
@@ -60,6 +62,14 @@ def seed_sample_books(db: Session) -> int:
                 # Live books are left alone so seller edits are never clobbered.
                 _apply_seed_fields(existing, item)
                 inserted += 1
+            elif existing.is_sample:
+                # Backfill newly added invented shop name/address on existing
+                # sample rows without overwriting any saved values.
+                seller = item.get("seller") or {}
+                if not existing.display_shop_name and seller.get("shopName"):
+                    existing.display_shop_name = seller["shopName"]
+                if not existing.display_address and seller.get("address"):
+                    existing.display_address = seller["address"]
             continue
         book = Book(id=item["id"])
         _apply_seed_fields(book, item)
