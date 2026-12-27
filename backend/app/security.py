@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHashError
@@ -71,15 +72,21 @@ def compute_commission_split(price: int) -> tuple[int, int]:
     return commission, seller_share
 
 
+def _round_half_up(value: Decimal) -> int:
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
 def compute_razorpay_split(price: int) -> tuple[int, int, int]:
     """Owner decision (27 Dec 2026): Razorpay ~2% fee comes off FIRST, then
     the remaining net amount is split 20% Medhira / 80% seller.
 
-    Example: ₹299 -> fee ₹6, net ₹293 -> Medhira ₹59, seller ₹234.
+    Uses standard half-up rupee rounding (e.g. ₹25 -> ₹1 fee, ₹125 -> ₹3 fee,
+    ₹299 -> ₹6 fee, ₹293 net -> ₹59 Medhira, ₹234 seller).
     Guarantees gateway_fee + commission_20 + seller_share_80 == price.
     """
-    gateway_fee = round(price * RAZORPAY_FEE_RATE)
+    price_dec = Decimal(price)
+    gateway_fee = _round_half_up(price_dec * Decimal(str(RAZORPAY_FEE_RATE)))
     net = price - gateway_fee
-    commission = round(net * COMMISSION_RATE)
+    commission = _round_half_up(Decimal(net) * Decimal(str(COMMISSION_RATE)))
     seller_share = net - commission
     return gateway_fee, commission, seller_share

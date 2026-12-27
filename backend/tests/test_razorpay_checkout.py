@@ -103,11 +103,12 @@ def test_fee_first_split_math():
     from app.security import compute_razorpay_split
 
     # Owner example from Issue #64 comment: ₹299 -> ~₹6 fee, ₹293 net -> ₹59 Medhira, ₹234 seller
-    fee, comm, share = compute_razorpay_split(299)
-    assert (fee, comm, share) == (6, 59, 234)
-    assert fee + comm + share == 299
+    assert compute_razorpay_split(299) == (6, 59, 234)
+    # Standard half-up rounding (Issue #66): ₹25 * 0.02 = 0.5 -> 1; ₹125 * 0.02 = 2.5 -> 3
+    assert compute_razorpay_split(25) == (1, 5, 19)
+    assert compute_razorpay_split(125) == (3, 24, 98)
 
-    for price in (1, 49, 99, 149, 199, 249, 499, 999):
+    for price in (1, 25, 49, 99, 125, 149, 199, 249, 299, 499, 999):
         f, c, s = compute_razorpay_split(price)
         assert f >= 0 and c >= 0 and s >= 0
         assert f + c + s == price
@@ -192,7 +193,17 @@ def test_verify_signature_tamper_valid_idempotency_and_owned_block(tmp_path: Pat
         counter["n"] += 1
         return {"id": f"order_test_{counter['n']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
 
+    def fake_fetch_payment(cfg, *, payment_id):
+        return {
+            "id": payment_id,
+            "order_id": "order_test_003",
+            "amount": 29900,
+            "currency": "INR",
+            "status": "captured",
+        }
+
     monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)
+    monkeypatch.setattr("app.main.fetch_razorpay_payment", fake_fetch_payment)
 
     app, engine, _ = _build_app(tmp_path)
     try:
@@ -218,6 +229,16 @@ def test_verify_signature_tamper_valid_idempotency_and_owned_block(tmp_path: Pat
         assert seller.get("/api/seller/orders").json()["orders"] == []
         owner_orders = owner.get("/api/owner/orders").json()["orders"]
         assert owner_orders[0]["status"] == "failed"
+
+        # Wildcard characters in order_id must NOT broaden the lookup
+        assert buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={
+                "razorpay_order_id": "order_test_%",
+                "razorpay_payment_id": "pay_wild_001",
+                "razorpay_signature": "deadbeef",
+            },
+        ).status_code == 404
 
         # Order 2: cancel/fail endpoint marks failed with zero library entries
         o2 = buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).json()
@@ -286,6 +307,263 @@ def test_verify_signature_tamper_valid_idempotency_and_owned_block(tmp_path: Pat
         assert totals["total_gateway_fee"] == 6
         assert totals["total_commission"] == 59
         assert totals["total_seller_payout"] == 234
+    finally:
+        engine.dispose()
+
+
+def test_verify_confirms_capture_amount_and_recovers_failed_orders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from app.razorpay_service import RazorpayError
+
+    counter = {"n": 0}
+    fetch_state = {"behavior": "captured", "amount": 29900, "order_id": "order_rec_001"}
+
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+        counter["n"] += 1
+        return {"id": f"order_rec_{counter['n']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
+
+    def fake_fetch_payment(cfg, *, payment_id):
+        if fetch_state["behavior"] == "error":
+            raise RazorpayError("Temporary network issue")
+        return {
+            "id": payment_id,
+            "order_id": fetch_state["order_id"],
+            "amount": fetch_state["amount"],
+            "currency": "INR",
+            "status": fetch_state["behavior"],
+        }
+
+    monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)
+    monkeypatch.setattr("app.main.fetch_razorpay_payment", fake_fetch_payment)
+
+    app, engine, _ = _build_app(tmp_path)
+    try:
+        owner, _, book_id = _setup_owner_seller_and_299_book(app)
+        buyer = TestClient(app)
+        assert buyer.post("/api/auth/signup", json={"name": "Meera", "email": "meera@example.com", "password": "password123"}).status_code == 201
+
+        o1 = buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).json()
+        sig1 = _make_signature(FAKE_TEST_SECRET, o1["razorpay_order_id"], "pay_rec_001")
+
+        # 1. Transient Razorpay API error -> 502, order stays pending (not killed!)
+        fetch_state["behavior"] = "error"
+        assert buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": o1["razorpay_order_id"], "razorpay_payment_id": "pay_rec_001", "razorpay_signature": sig1},
+        ).status_code == 502
+        assert owner.get("/api/owner/orders").json()["orders"][0]["status"] == "pending"
+
+        # 2. Authorized (not yet captured) -> 409, order stays pending
+        fetch_state["behavior"] = "authorized"
+        assert buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": o1["razorpay_order_id"], "razorpay_payment_id": "pay_rec_001", "razorpay_signature": sig1},
+        ).status_code == 409
+        assert owner.get("/api/owner/orders").json()["orders"][0]["status"] == "pending"
+        assert buyer.get("/api/library").json()["entries"] == []
+
+        # 3. Amount mismatch -> 400, marked failed, zero library entry
+        fetch_state["behavior"] = "captured"
+        fetch_state["amount"] = 100
+        assert buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": o1["razorpay_order_id"], "razorpay_payment_id": "pay_rec_001", "razorpay_signature": sig1},
+        ).status_code == 400
+        assert owner.get("/api/owner/orders").json()["orders"][0]["status"] == "failed"
+        assert buyer.get("/api/library").json()["entries"] == []
+
+        # 4. Recovery: once valid signature + captured payment + exact amount are confirmed,
+        #    even the previously failed order completes cleanly!
+        fetch_state["amount"] = 29900
+        rec = buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": o1["razorpay_order_id"], "razorpay_payment_id": "pay_rec_001", "razorpay_signature": sig1},
+        )
+        assert rec.status_code == 200
+        assert rec.json()["order"]["status"] == "paid"
+        assert len(buyer.get("/api/library").json()["entries"]) == 1
+    finally:
+        engine.dispose()
+
+
+def test_duplicate_payment_triggers_refund_and_missing_secret_returns_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    counter = {"n": 0}
+    refunds = []
+
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+        counter["n"] += 1
+        return {"id": f"order_dup_{counter['n']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
+
+    def fake_fetch_payment(cfg, *, payment_id):
+        oid = "order_dup_001" if payment_id == "pay_dup_001" else "order_dup_002"
+        return {"id": payment_id, "order_id": oid, "amount": 29900, "currency": "INR", "status": "captured"}
+
+    def fake_refund(cfg, *, payment_id, amount_paise, notes=None):
+        refunds.append({"payment_id": payment_id, "amount_paise": amount_paise})
+        return {"id": "rfnd_test_001", "status": "processed"}
+
+    monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)
+    monkeypatch.setattr("app.main.fetch_razorpay_payment", fake_fetch_payment)
+    monkeypatch.setattr("app.main.refund_razorpay_payment", fake_refund)
+
+    app, engine, _ = _build_app(tmp_path)
+    try:
+        owner, _, book_id = _setup_owner_seller_and_299_book(app)
+        buyer = TestClient(app)
+        assert buyer.post("/api/auth/signup", json={"name": "Meera", "email": "meera@example.com", "password": "password123"}).status_code == 201
+
+        # Race: two pending orders created before either completes
+        o1 = buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).json()
+        o2 = buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).json()
+
+        sig1 = _make_signature(FAKE_TEST_SECRET, o1["razorpay_order_id"], "pay_dup_001")
+        assert buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": o1["razorpay_order_id"], "razorpay_payment_id": "pay_dup_001", "razorpay_signature": sig1},
+        ).status_code == 200
+
+        # Second captured payment hits already-owned guard -> automatic test-mode refund initiated!
+        sig2 = _make_signature(FAKE_TEST_SECRET, o2["razorpay_order_id"], "pay_dup_002")
+        dup = buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": o2["razorpay_order_id"], "razorpay_payment_id": "pay_dup_002", "razorpay_signature": sig2},
+        )
+        assert dup.status_code == 409
+        assert "rfnd_test_001" in dup.json()["detail"]
+        assert refunds == [{"payment_id": "pay_dup_002", "amount_paise": 29900}]
+        assert len(buyer.get("/api/library").json()["entries"]) == 1
+        orders = {o["order_code"]: o for o in owner.get("/api/owner/orders").json()["orders"]}
+        assert orders[o2["order_code"]]["payment_ref"] == "order_dup_002|pay_dup_002|refunded:rfnd_test_001"
+
+        # Verify on server without secret returns 503 (never marks order failed)
+        app_nosec, eng2, _ = _build_app(tmp_path / "nosec", key_id=FAKE_TEST_KEY_ID, secret="")
+        c2 = TestClient(app_nosec)
+        assert c2.post("/api/auth/signup", json={"name": "Asha", "email": "asha@example.com", "password": "password123"}).status_code == 201
+        res_503 = c2.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": "order_any_001", "razorpay_payment_id": "pay_any_001", "razorpay_signature": "sig"},
+        )
+        assert res_503.status_code == 503
+        eng2.dispose()
+    finally:
+        engine.dispose()
+
+
+def test_rate_limit_and_non_json_200_from_razorpay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import httpx
+    from app.config import Settings
+    from app.razorpay_service import RazorpayError, create_razorpay_order
+
+    # 1. Non-JSON 200 from Razorpay raises clean RazorpayError instead of escaping as 500
+    def fake_bad_json_post(url, auth, json, timeout):
+        return httpx.Response(200, text="<html>upstream glitch</html>", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr("app.razorpay_service.httpx.post", fake_bad_json_post)
+    cfg = Settings(
+        database_url="sqlite:///:memory:",
+        cors_origins=[],
+        cookie_secure=False,
+        owner_setup_key="",
+        upload_dir=tmp_path,
+        smtp_host="",
+        smtp_port=587,
+        smtp_user="",
+        smtp_password="",
+        smtp_from="",
+        resend_api_key="",
+        razorpay_key_id=FAKE_TEST_KEY_ID,
+        razorpay_key_secret=FAKE_TEST_SECRET,
+    )
+    with pytest.raises(RazorpayError):
+        create_razorpay_order(cfg, amount_paise=29900, receipt="MED-123")
+
+    # 2. Rate limit on create-order (10 per 15 min per user -> 11th returns 429)
+    n = {"v": 0}
+
+    def fake_ok_create(c, *, amount_paise, receipt, currency="INR", notes=None):
+        n["v"] += 1
+        return {"id": f"order_rl_{n['v']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
+
+    monkeypatch.setattr("app.main.create_razorpay_order", fake_ok_create)
+    app, engine, _ = _build_app(tmp_path / "rl")
+    try:
+        buyer = TestClient(app)
+        assert buyer.post("/api/auth/signup", json={"name": "Meera", "email": "meera@example.com", "password": "password123"}).status_code == 201
+        statuses = [
+            buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": ["b01"], "buyer_address": "Chennai"}).status_code
+            for _ in range(11)
+        ]
+        assert statuses[:10] == [201] * 10
+        assert statuses[10] == 429
+    finally:
+        engine.dispose()
+
+
+def test_concurrent_double_verify_never_refunds_paid_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Issue #69: two simultaneous verifies of the same order+payment must both
+    succeed (200, paid) with zero refunds and exactly 1 library entry."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    barrier = threading.Barrier(2, timeout=5.0)
+    refunds = []
+
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+        return {"id": "order_race_001", "amount": amount_paise, "currency": currency, "status": "created"}
+
+    def fake_fetch_payment(cfg, *, payment_id):
+        # Force both requests past the initial already-paid check at the exact same moment.
+        barrier.wait()
+        return {
+            "id": payment_id,
+            "order_id": "order_race_001",
+            "amount": 29900,
+            "currency": "INR",
+            "status": "captured",
+        }
+
+    def fake_refund(cfg, *, payment_id, amount_paise, notes=None):
+        refunds.append({"payment_id": payment_id, "amount_paise": amount_paise})
+        return {"id": "rfnd_race_should_never_happen", "status": "processed"}
+
+    monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)
+    monkeypatch.setattr("app.main.fetch_razorpay_payment", fake_fetch_payment)
+    monkeypatch.setattr("app.main.refund_razorpay_payment", fake_refund)
+
+    app, engine, _ = _build_app(tmp_path)
+    try:
+        owner, _, book_id = _setup_owner_seller_and_299_book(app)
+        c1 = TestClient(app)
+        assert c1.post("/api/auth/signup", json={"name": "Meera", "email": "meera@example.com", "password": "password123"}).status_code == 201
+        cookies = dict(c1.cookies)
+
+        created = c1.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).json()
+        assert created["razorpay_order_id"] == "order_race_001"
+        sig = _make_signature(FAKE_TEST_SECRET, "order_race_001", "pay_race_001")
+        payload = {
+            "razorpay_order_id": "order_race_001",
+            "razorpay_payment_id": "pay_race_001",
+            "razorpay_signature": sig,
+        }
+
+        def do_verify():
+            client = TestClient(app, cookies=cookies)
+            resp = client.post("/api/checkout/razorpay/verify", json=payload)
+            return resp.status_code, resp.json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(do_verify)
+            f2 = pool.submit(do_verify)
+            r1 = f1.result()
+            r2 = f2.result()
+
+        assert refunds == [], f"Unexpected refund on legitimate double-verify: {refunds}"
+        assert r1[0] == 200 and r1[1]["order"]["status"] == "paid", r1
+        assert r2[0] == 200 and r2[1]["order"]["status"] == "paid", r2
+        assert len(c1.get("/api/library").json()["entries"]) == 1
+        owner_orders = owner.get("/api/owner/orders").json()["orders"]
+        assert len(owner_orders) == 1
+        assert owner_orders[0]["status"] == "paid"
+        assert owner_orders[0]["payment_ref"] == "order_race_001|pay_race_001"
     finally:
         engine.dispose()
 
