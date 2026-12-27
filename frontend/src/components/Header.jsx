@@ -11,7 +11,7 @@ export function Header() {
       <div className="preview-strip" role="note">
         <div className="container preview-strip-inner">
           <span>
-            <strong>React + Python Preview:</strong> Real server accounts &amp; database. Demo checkout takes no real money.
+            <strong>React + Python Preview:</strong> Real server accounts &amp; Razorpay test-mode checkout (no real money is charged).
           </span>
         </div>
       </div>

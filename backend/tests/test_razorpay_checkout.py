@@ -279,7 +279,11 @@ def test_verify_signature_tamper_valid_idempotency_and_owned_block(tmp_path: Pat
             json={"razorpay_order_id": "order_test_003", "razorpay_payment_id": "pay_ok_003", "razorpay_signature": sig},
         )
         assert dup.status_code == 200
-        assert len(buyer.get("/api/library").json()["entries"]) == 1
+        lib_entries = buyer.get("/api/library").json()["entries"]
+        assert len(lib_entries) == 1
+        assert lib_entries[0]["payment_provider"] == "razorpay"
+        assert lib_entries[0]["order_status"] == "paid"
+        assert lib_entries[0]["order_code"] == order_data["order_code"]
 
         # Spoofed bad signature replay cannot downgrade a paid order
         replay = buyer.post(
