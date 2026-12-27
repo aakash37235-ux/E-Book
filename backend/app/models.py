@@ -36,6 +36,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(16), nullable=False, default="buyer")
     seller_id: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True, index=True)
+    # Razorpay Route linked account ID ONLY (acc_...). Medhira NEVER stores bank account, IFSC, or UPI details.
+    razorpay_account_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     mobile: Mapped[str | None] = mapped_column(String(24), nullable=True)  # Contact only — never SMS
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -140,6 +142,9 @@ class OrderItem(Base):
     gateway_fee: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     commission_20: Mapped[int] = mapped_column(Integer, nullable=False)
     seller_share_80: Mapped[int] = mapped_column(Integer, nullable=False)
+    transfer_account_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    transfer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    transfer_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     order: Mapped[Order] = relationship(back_populates="items")
 

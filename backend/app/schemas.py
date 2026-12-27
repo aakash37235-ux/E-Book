@@ -1,11 +1,32 @@
 """Strict Pydantic v2 request schemas (reject unexpected fields)."""
 from __future__ import annotations
 
+import re
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+_ROUTE_ACCOUNT_RE = re.compile(r"^acc_[A-Za-z0-9]{4,40}$")
+
+
+class SellerPayoutAccountRequest(StrictModel):
+    razorpay_account_id: str = Field(min_length=8, max_length=64)
+
+    @field_validator("razorpay_account_id")
+    @classmethod
+    def check_linked_account_id(cls, v: str) -> str:
+        val = v.strip()
+        if not _ROUTE_ACCOUNT_RE.fullmatch(val):
+            raise ValueError(
+                "Enter a valid Razorpay Route linked account ID starting with 'acc_' "
+                "(for example, acc_Abc123XYZ). Do not enter bank account numbers, IFSC codes, or UPI IDs — "
+                "Medhira never stores bank details."
+            )
+        return val
 
 
 class SignupRequest(StrictModel):
