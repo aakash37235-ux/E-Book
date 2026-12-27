@@ -60,18 +60,25 @@ def create_razorpay_order(
     receipt: str,
     currency: str = "INR",
     notes: dict[str, str] | None = None,
+    transfers: list[dict] | None = None,
 ) -> dict:
-    """Create a Razorpay order in TEST mode only. Never logs credentials."""
+    """Create a Razorpay order in TEST mode only. Never logs credentials.
+
+    When `transfers` is supplied (Razorpay Route), splits the net seller share
+    automatically to each seller's linked account (acc_...).
+    """
     _require_test_credentials(cfg)
     if amount_paise < 100:
         raise RazorpayError("Razorpay requires a minimum order amount of ₹1 (100 paise).")
 
-    payload = {
+    payload: dict = {
         "amount": int(amount_paise),
         "currency": currency,
         "receipt": receipt[:40],
         "notes": notes or {},
     }
+    if transfers:
+        payload["transfers"] = transfers
     try:
         resp = httpx.post(
             RAZORPAY_ORDERS_URL,
@@ -85,6 +92,11 @@ def create_razorpay_order(
 
     if resp.status_code >= 400:
         logger.error("razorpay_create_order_failed status=%s", resp.status_code)
+        if transfers:
+            raise RazorpayError(
+                "Razorpay could not create the Route split order. Make sure Razorpay Route "
+                "is enabled in test mode and the seller's linked account ID (acc_...) is valid."
+            )
         raise RazorpayError("Razorpay could not create the payment order. Please try again.")
 
     data = _parse_json_dict(resp, "create_order")
@@ -92,6 +104,32 @@ def create_razorpay_order(
         logger.error("razorpay_create_order_missing_id")
         raise RazorpayError("Razorpay returned an invalid order response.")
     return data
+
+
+def fetch_razorpay_payment_transfers(cfg: Settings, *, payment_id: str) -> list[dict]:
+    """Fetch Razorpay Route transfer records for a captured payment (TEST mode only)."""
+    _require_test_credentials(cfg)
+    pid = str(payment_id or "").strip()
+    if not _SAFE_ID_RE.match(pid):
+        raise RazorpayError("Invalid Razorpay payment ID.")
+
+    try:
+        resp = httpx.get(
+            f"{RAZORPAY_API_BASE}/payments/{pid}/transfers",
+            auth=(cfg.razorpay_key_id, cfg.razorpay_key_secret),
+            timeout=15.0,
+        )
+    except httpx.HTTPError as exc:
+        logger.error("razorpay_fetch_transfers_network_error type=%s", type(exc).__name__)
+        raise RazorpayError("Could not fetch Razorpay Route transfer status right now.") from exc
+
+    if resp.status_code >= 400:
+        logger.error("razorpay_fetch_transfers_failed status=%s", resp.status_code)
+        raise RazorpayError("Razorpay could not return Route transfer status right now.")
+
+    data = _parse_json_dict(resp, "fetch_transfers")
+    items = data.get("items")
+    return items if isinstance(items, list) else []
 
 
 def fetch_razorpay_payment(cfg: Settings, *, payment_id: str) -> dict:

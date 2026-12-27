@@ -52,6 +52,7 @@ from app.razorpay_service import (
     RazorpayError,
     create_razorpay_order,
     fetch_razorpay_payment,
+    fetch_razorpay_payment_transfers,
     is_razorpay_configured,
     is_razorpay_test_key,
     refund_razorpay_payment,
@@ -73,6 +74,7 @@ from app.schemas import (
     ReviewModerationRequest,
     ReviewReportRequest,
     ReviewRequest,
+    SellerPayoutAccountRequest,
     SellerSignupRequest,
     SigninRequest,
     SignupRequest,
@@ -107,6 +109,7 @@ def _serialize_user(user: User) -> dict:
         "email": user.email,
         "role": user.role,
         "seller_id": user.seller_id,
+        "razorpay_account_id": user.razorpay_account_id,
         "city": user.city,
         "mobile": user.mobile,
     }
@@ -893,9 +896,50 @@ def create_app(
                 "gateway_fee": it.gateway_fee,
                 "commission_20": it.commission_20,
                 "seller_share_80": it.seller_share_80,
+                "transfer_account_id": it.transfer_account_id,
+                "transfer_id": it.transfer_id,
+                "transfer_status": it.transfer_status,
             }
             for it in items
         ]
+
+    def _sync_order_route_transfers(
+        db: Session,
+        items: list[OrderItem],
+        rzp_payment_id: str,
+    ) -> None:
+        """Pull live Razorpay Route transfer IDs & statuses for a paid order."""
+        if not rzp_payment_id or not any(it.transfer_account_id for it in items):
+            return
+        try:
+            transfers = fetch_razorpay_payment_transfers(cfg, payment_id=rzp_payment_id)
+        except RazorpayError:
+            # Keep existing status (e.g. 'pending') so owner can retry refresh later.
+            return
+        by_account: dict[str, dict] = {}
+        for tr in transfers:
+            if not isinstance(tr, dict):
+                continue
+            acct = str(tr.get("recipient") or tr.get("account") or "").strip()
+            if acct:
+                by_account[acct] = tr
+        changed = False
+        for it in items:
+            if not it.transfer_account_id:
+                continue
+            tr = by_account.get(it.transfer_account_id)
+            if not tr:
+                continue
+            tr_id = str(tr.get("id") or "").strip() or None
+            tr_status = str(tr.get("status") or "").strip().lower() or None
+            if tr_id and it.transfer_id != tr_id:
+                it.transfer_id = tr_id
+                changed = True
+            if tr_status and it.transfer_status != tr_status:
+                it.transfer_status = tr_status
+                changed = True
+        if changed:
+            db.commit()
 
     def _attempt_duplicate_payment_refund(
         *,
@@ -1037,9 +1081,35 @@ def create_app(
         db.add(order)
         db.flush()
 
+        transfers_by_account: dict[str, dict] = {}
         for b in books:
             # Owner decision (27 Dec 2026): Razorpay ~2% fee off FIRST, then 20%/80% split.
             gateway_fee, commission, seller_share = compute_razorpay_split(b.price)
+            seller_user = db.scalar(select(User).where(User.seller_id == b.seller_id))
+            linked_account_id = (
+                seller_user.razorpay_account_id
+                if (seller_user and seller_user.razorpay_account_id)
+                else None
+            )
+            if linked_account_id and seller_share >= 1:
+                tr_status = "pending"
+                entry = transfers_by_account.setdefault(
+                    linked_account_id,
+                    {
+                        "account": linked_account_id,
+                        "amount": 0,
+                        "currency": "INR",
+                        "notes": {
+                            "medhira_order_code": order.order_code,
+                            "seller_id": b.seller_id,
+                        },
+                        "on_hold": 0,
+                    },
+                )
+                entry["amount"] += int(seller_share * 100)
+            else:
+                tr_status = "unlinked"
+
             db.add(
                 OrderItem(
                     order_id=order.id,
@@ -1050,9 +1120,12 @@ def create_app(
                     gateway_fee=gateway_fee,
                     commission_20=commission,
                     seller_share_80=seller_share,
+                    transfer_account_id=linked_account_id,
+                    transfer_status=tr_status,
                 )
             )
 
+        route_transfers = list(transfers_by_account.values()) or None
         try:
             rzp_order = create_razorpay_order(
                 cfg,
@@ -1060,6 +1133,7 @@ def create_app(
                 receipt=order.order_code,
                 currency="INR",
                 notes={"medhira_order_code": order.order_code},
+                transfers=route_transfers,
             )
         except RazorpayError as exc:
             db.rollback()
@@ -1321,6 +1395,7 @@ def create_app(
                 raise HTTPException(status_code=409, detail=str(detail_or_order))
             raise HTTPException(status_code=409, detail="You already own one of these books.")
 
+        _sync_order_route_transfers(db, items, rzp_payment_id)
         return _order_payload(order, items)
 
     @app.post("/api/checkout/razorpay/fail")
@@ -1447,6 +1522,43 @@ def create_app(
 
     # ---------- Isolated Seller Orders & Feedback ----------
 
+    @app.patch("/api/seller/payout-account")
+    def update_seller_payout_account(
+        payload: SellerPayoutAccountRequest,
+        seller: User = Depends(require_seller),
+        db: Session = Depends(get_db),
+    ):
+        """Store ONLY the seller's Razorpay Route linked account ID (acc_...).
+
+        Bank account numbers, IFSC codes, and UPI IDs are NEVER accepted or stored
+        by Medhira — they live solely with Razorpay Route onboarding/KYC.
+        """
+        taken = db.scalar(
+            select(User.id).where(
+                User.razorpay_account_id == payload.razorpay_account_id,
+                User.id != seller.id,
+            )
+        )
+        if taken:
+            raise HTTPException(
+                status_code=409,
+                detail="That Razorpay linked account ID is already connected to another seller account.",
+            )
+        seller.razorpay_account_id = payload.razorpay_account_id
+        db.commit()
+        db.refresh(seller)
+        return {"user": _serialize_user(seller)}
+
+    @app.delete("/api/seller/payout-account")
+    def clear_seller_payout_account(
+        seller: User = Depends(require_seller),
+        db: Session = Depends(get_db),
+    ):
+        seller.razorpay_account_id = None
+        db.commit()
+        db.refresh(seller)
+        return {"user": _serialize_user(seller)}
+
     @app.get("/api/seller/orders")
     def seller_orders(seller: User = Depends(require_seller), db: Session = Depends(get_db)):
         rows = db.execute(
@@ -1470,6 +1582,8 @@ def create_app(
                     "seller_share_80": item.seller_share_80,
                     "payment_provider": order.payment_provider,
                     "status": order.status,
+                    "transfer_id": item.transfer_id,
+                    "transfer_status": item.transfer_status,
                     "created_at": ensure_utc(order.created_at).isoformat(),
                 }
                 for item, order in rows
@@ -1529,12 +1643,24 @@ def create_app(
             .where(Order.status.in_(("sample_paid", "paid")))
         ).one()
 
+        payout_rows = db.execute(
+            select(OrderItem.transfer_status, func.count(OrderItem.id))
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.payment_provider == "razorpay", Order.status == "paid")
+            .group_by(OrderItem.transfer_status)
+        ).all()
+        payout_counts = {str(st or "unlinked"): int(cnt) for st, cnt in payout_rows}
+
         return {
             "totals": {
                 "total_revenue": int(rev_sum),
                 "total_gateway_fee": int(fee_sum),
                 "total_commission": int(comm_sum),
                 "total_seller_payout": int(share_sum),
+                "payout_processed_count": payout_counts.get("processed", 0),
+                "payout_pending_count": payout_counts.get("pending", 0) + payout_counts.get("created", 0),
+                "payout_failed_count": payout_counts.get("failed", 0) + payout_counts.get("reversed", 0),
+                "payout_unlinked_count": payout_counts.get("unlinked", 0),
                 "sellers_count": len(seller_users),
                 "buyers_count": int(buyers_count),
                 "books_count": int(books_count),
@@ -1544,7 +1670,13 @@ def create_app(
                 "feedback_count": int(feedback_count),
             },
             "sellers": [
-                {"seller_id": s.seller_id, "name": s.name, "city": s.city, "role": s.role}
+                {
+                    "seller_id": s.seller_id,
+                    "name": s.name,
+                    "city": s.city,
+                    "role": s.role,
+                    "razorpay_account_id": s.razorpay_account_id,
+                }
                 for s in seller_users
             ],
         }
@@ -1681,12 +1813,33 @@ def create_app(
                             "gateway_fee": it.gateway_fee,
                             "commission_20": it.commission_20,
                             "seller_share_80": it.seller_share_80,
+                            "transfer_account_id": it.transfer_account_id,
+                            "transfer_id": it.transfer_id,
+                            "transfer_status": it.transfer_status,
                         }
                         for it in items
                     ],
                 }
             )
         return {"orders": out}
+
+    @app.post("/api/owner/orders/{order_code}/refresh-payouts")
+    def owner_refresh_order_payouts(
+        order_code: str,
+        owner: User = Depends(require_owner),
+        db: Session = Depends(get_db),
+    ):
+        """Re-fetch live Razorpay Route transfer statuses for a paid Razorpay order."""
+        order = db.scalar(select(Order).where(Order.order_code == order_code))
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found.")
+        if order.payment_provider != "razorpay" or not order.payment_ref or "|" not in order.payment_ref:
+            raise HTTPException(status_code=400, detail="Only paid Razorpay orders have Route transfer statuses.")
+        parts = order.payment_ref.split("|")
+        rzp_payment_id = parts[1] if len(parts) >= 2 else ""
+        items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+        _sync_order_route_transfers(db, items, rzp_payment_id)
+        return {"ok": True, "items": _serialize_order_items(items)}
 
     @app.get("/api/owner/books")
     def owner_books(owner: User = Depends(require_owner), db: Session = Depends(get_db)):

@@ -287,6 +287,9 @@ export function OwnerPage() {
         <div className="stat-card"><div className="stat-label">Razorpay Fees (~2%)</div><div className="stat-value">{formatRupees(t.total_gateway_fee || 0)}</div></div>
         <div className="stat-card"><div className="stat-label">Medhira Share (20%)</div><div className="stat-value" style={{ color: "var(--forest)" }}>{formatRupees(t.total_commission)}</div></div>
         <div className="stat-card"><div className="stat-label">Seller Earnings (80%)</div><div className="stat-value" style={{ color: "var(--accent)" }}>{formatRupees(t.total_seller_payout)}</div></div>
+        <div className="stat-card"><div className="stat-label">Payouts Transferred</div><div className="stat-value" style={{ color: "var(--forest)" }}>{t.payout_processed_count || 0}</div></div>
+        <div className="stat-card"><div className="stat-label">Payouts Pending</div><div className="stat-value">{(t.payout_pending_count || 0) + (t.payout_unlinked_count || 0)}</div></div>
+        <div className="stat-card"><div className="stat-label">Payouts Failed</div><div className="stat-value">{t.payout_failed_count || 0}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Sellers</div><div className="stat-value">{t.sellers_count}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Buyers</div><div className="stat-value">{t.buyers_count}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Books</div><div className="stat-value">{t.books_count}</div></div>
@@ -310,11 +313,21 @@ export function OwnerPage() {
 
       {tab === "sellers" && (
         <div>
+          <p style={{ color: "var(--ink-secondary)", fontSize: "0.86rem", marginBottom: 12 }}>
+            Seller bank details are managed exclusively by Razorpay Route onboarding/KYC. Medhira stores only each seller&rsquo;s linked account ID (<code>acc_…</code>).
+          </p>
           {(analytics?.sellers || []).map((s) => (
             <div key={s.seller_id} className="panel" style={{ marginBottom: 10, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
               <div>
                 <strong>{s.name}</strong> <span className="sample-badge">{s.seller_id}</span>
-                <p style={{ color: "var(--ink-secondary)", fontSize: "0.88rem", marginTop: 4 }}>{s.city || "India"} • Role: {s.role}</p>
+                <p style={{ color: "var(--ink-secondary)", fontSize: "0.88rem", marginTop: 4 }}>
+                  {s.city || "India"} • Role: {s.role} • Route payout account:{" "}
+                  {s.razorpay_account_id ? (
+                    <strong style={{ color: "var(--forest)" }}>{s.razorpay_account_id}</strong>
+                  ) : (
+                    <span>Not connected yet</span>
+                  )}
+                </p>
               </div>
             </div>
           ))}
@@ -368,6 +381,7 @@ export function OwnerPage() {
               const feeTotal = o.gateway_fee_total ?? (o.items || []).reduce((s, it) => s + (it.gateway_fee || 0), 0);
               const commTotal = o.commission_total ?? (o.items || []).reduce((s, it) => s + (it.commission_20 || 0), 0);
               const shareTotal = o.seller_share_total ?? (o.items || []).reduce((s, it) => s + (it.seller_share_80 || 0), 0);
+              const isPaidRazorpay = o.payment_provider === "razorpay" && o.status === "paid";
               return (
                 <div key={o.order_code} className="panel" style={{ marginBottom: 10 }}>
                   <div className="review-card-head">
@@ -381,6 +395,34 @@ export function OwnerPage() {
                   <p style={{ fontSize: "0.88rem", color: "var(--ink-secondary)", marginTop: 4 }}>
                     Razorpay fee: <strong>{formatRupees(feeTotal)}</strong> • Seller earnings (80%): <strong>{formatRupees(shareTotal)}</strong> • Medhira share (20%): <strong>{formatRupees(commTotal)}</strong>
                   </p>
+                  {isPaidRazorpay && (
+                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border-subtle, var(--border-strong))", fontSize: "0.84rem", color: "var(--ink-secondary)" }}>
+                      {(o.items || []).map((it, idx) => (
+                        <div key={`${o.order_code}-it-${idx}`} style={{ marginBottom: 4 }}>
+                          <strong>{it.seller_id}</strong> ({it.title}): Route payout{" "}
+                          <strong>{it.transfer_status === "unlinked" ? "unlinked (no acc_…)" : (it.transfer_status || "pending")}</strong>
+                          {it.transfer_account_id ? ` → ${it.transfer_account_id}` : ""}
+                          {it.transfer_id ? ` • ${it.transfer_id}` : ""}
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ marginTop: 6 }}
+                        onClick={async () => {
+                          try {
+                            await apiRequest(`/api/owner/orders/${encodeURIComponent(o.order_code)}/refresh-payouts`, { method: "POST" });
+                            showToast("Route payout status refreshed.");
+                            await loadOwnerData();
+                          } catch (err) {
+                            showToast(err.message);
+                          }
+                        }}
+                      >
+                        Refresh Payout Status
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })

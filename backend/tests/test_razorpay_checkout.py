@@ -133,7 +133,7 @@ def test_status_guards_missing_and_live_keys(tmp_path: Path):
 def test_create_order_uses_db_price_and_rejects_unavailable_books(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     captured_calls = []
 
-    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         captured_calls.append({"amount_paise": amount_paise, "receipt": receipt, "currency": currency})
         return {"id": "order_test_001", "amount": amount_paise, "currency": currency, "status": "created"}
 
@@ -189,7 +189,7 @@ def test_create_order_uses_db_price_and_rejects_unavailable_books(tmp_path: Path
 def test_verify_signature_tamper_valid_idempotency_and_owned_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     counter = {"n": 0}
 
-    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         counter["n"] += 1
         return {"id": f"order_test_{counter['n']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
 
@@ -321,7 +321,7 @@ def test_verify_confirms_capture_amount_and_recovers_failed_orders(tmp_path: Pat
     counter = {"n": 0}
     fetch_state = {"behavior": "captured", "amount": 29900, "order_id": "order_rec_001"}
 
-    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         counter["n"] += 1
         return {"id": f"order_rec_{counter['n']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
 
@@ -393,7 +393,7 @@ def test_duplicate_payment_triggers_refund_and_missing_secret_returns_503(tmp_pa
     counter = {"n": 0}
     refunds = []
 
-    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         counter["n"] += 1
         return {"id": f"order_dup_{counter['n']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
 
@@ -483,7 +483,7 @@ def test_rate_limit_and_non_json_200_from_razorpay(tmp_path: Path, monkeypatch: 
     # 2. Rate limit on create-order (10 per 15 min per user -> 11th returns 429)
     n = {"v": 0}
 
-    def fake_ok_create(c, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_ok_create(c, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         n["v"] += 1
         return {"id": f"order_rl_{n['v']:03d}", "amount": amount_paise, "currency": currency, "status": "created"}
 
@@ -502,6 +502,117 @@ def test_rate_limit_and_non_json_200_from_razorpay(tmp_path: Path, monkeypatch: 
         engine.dispose()
 
 
+def test_razorpay_route_linked_account_and_transfer_status_issue_82(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    captured_transfers = []
+    transfer_state = {"status": "pending", "id": "trf_route_001"}
+
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
+        captured_transfers.append(transfers)
+        return {"id": "order_route_001", "amount": amount_paise, "currency": currency, "status": "created"}
+
+    def fake_fetch_payment(cfg, *, payment_id):
+        return {
+            "id": payment_id,
+            "order_id": "order_route_001",
+            "amount": 29900,
+            "currency": "INR",
+            "status": "captured",
+        }
+
+    def fake_fetch_transfers(cfg, *, payment_id):
+        return [
+            {
+                "id": transfer_state["id"],
+                "recipient": "acc_RaviTest001",
+                "status": transfer_state["status"],
+            }
+        ]
+
+    monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)
+    monkeypatch.setattr("app.main.fetch_razorpay_payment", fake_fetch_payment)
+    monkeypatch.setattr("app.main.fetch_razorpay_payment_transfers", fake_fetch_transfers)
+
+    app, engine, _ = _build_app(tmp_path)
+    try:
+        owner, seller, book_id = _setup_owner_seller_and_299_book(app)
+        seller_2 = TestClient(app)
+        assert seller_2.post(
+            "/api/auth/seller-signup",
+            json={
+                "name": "Kala Press",
+                "email": "kala@example.com",
+                "password": "password123",
+                "city": "Kochi",
+                "mobile": "9123456780",
+                "owns_rights": True,
+            },
+        ).status_code == 201
+
+        # Reject bank account numbers, IFSC codes, UPI IDs, and unexpected bank fields!
+        for bad_val in ("123456789012", "HDFC0001234", "ravi@upi", "acc_", "acc_bad!"):
+            assert seller.patch("/api/seller/payout-account", json={"razorpay_account_id": bad_val}).status_code == 422
+        assert seller.patch(
+            "/api/seller/payout-account",
+            json={"razorpay_account_id": "acc_RaviTest001", "ifsc": "HDFC0001234"},
+        ).status_code == 422
+
+        # Save valid Razorpay Route linked account ID (acc_...)
+        saved = seller.patch("/api/seller/payout-account", json={"razorpay_account_id": "acc_RaviTest001"})
+        assert saved.status_code == 200
+        assert saved.json()["user"]["razorpay_account_id"] == "acc_RaviTest001"
+
+        # Another seller cannot steal the same linked account ID
+        assert seller_2.patch("/api/seller/payout-account", json={"razorpay_account_id": "acc_RaviTest001"}).status_code == 409
+
+        # Public book responses NEVER expose razorpay_account_id
+        buyer = TestClient(app)
+        assert buyer.post("/api/auth/signup", json={"name": "Meera", "email": "meera@example.com", "password": "password123"}).status_code == 201
+        pub_book = buyer.get(f"/api/books/{book_id}").json()["book"]
+        assert "acc_RaviTest001" not in str(pub_book)
+        assert "razorpay_account_id" not in pub_book["seller"]
+
+        # Create order sends exact fee-first 80% share (₹299 -> ₹6 fee -> ₹293 net -> ₹234 = 23400 paise)
+        created = buyer.post("/api/checkout/razorpay/create-order", json={"book_ids": [book_id], "buyer_address": "Chennai"}).json()
+        assert captured_transfers[0] == [
+            {
+                "account": "acc_RaviTest001",
+                "amount": 23400,
+                "currency": "INR",
+                "notes": {"medhira_order_code": created["order_code"], "seller_id": seller.get("/api/auth/me").json()["user"]["seller_id"]},
+                "on_hold": 0,
+            }
+        ]
+
+        # Verify syncs initial transfer status (pending), then owner refresh updates to processed
+        sig = _make_signature(FAKE_TEST_SECRET, "order_route_001", "pay_route_001")
+        verified = buyer.post(
+            "/api/checkout/razorpay/verify",
+            json={"razorpay_order_id": "order_route_001", "razorpay_payment_id": "pay_route_001", "razorpay_signature": sig},
+        )
+        assert verified.status_code == 200
+        assert seller.get("/api/seller/orders").json()["orders"][0]["transfer_status"] == "pending"
+        assert seller.get("/api/seller/orders").json()["orders"][0]["transfer_id"] == "trf_route_001"
+
+        transfer_state["status"] = "processed"
+        refreshed = owner.post(f"/api/owner/orders/{created['order_code']}/refresh-payouts")
+        assert refreshed.status_code == 200
+        assert refreshed.json()["items"][0]["transfer_status"] == "processed"
+
+        totals = owner.get("/api/owner/analytics").json()["totals"]
+        assert totals["payout_processed_count"] == 1
+        assert totals["payout_pending_count"] == 0
+        sellers = {s["seller_id"]: s for s in owner.get("/api/owner/analytics").json()["sellers"]}
+        ravi_id = seller.get("/api/auth/me").json()["user"]["seller_id"]
+        assert sellers[ravi_id]["razorpay_account_id"] == "acc_RaviTest001"
+
+        # Seller can unlink cleanly
+        cleared = seller.delete("/api/seller/payout-account")
+        assert cleared.status_code == 200
+        assert cleared.json()["user"]["razorpay_account_id"] is None
+    finally:
+        engine.dispose()
+
+
 def test_concurrent_double_verify_never_refunds_paid_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Issue #69: two simultaneous verifies of the same order+payment must both
     succeed (200, paid) with zero refunds and exactly 1 library entry."""
@@ -511,7 +622,7 @@ def test_concurrent_double_verify_never_refunds_paid_order(tmp_path: Path, monke
     barrier = threading.Barrier(2, timeout=5.0)
     refunds = []
 
-    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         return {"id": "order_race_001", "amount": amount_paise, "currency": currency, "status": "created"}
 
     def fake_fetch_payment(cfg, *, payment_id):
@@ -583,7 +694,7 @@ def test_preowned_book_concurrent_double_verify_refunds_only_once(tmp_path: Path
     refunds_lock = threading.Lock()
     refunds = []
 
-    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         return {"id": "order_preowned_001", "amount": amount_paise, "currency": currency, "status": "created"}
 
     def fake_fetch_payment(cfg, *, payment_id):
@@ -662,7 +773,7 @@ def test_issue_73_cleanup_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
     fake_resp = {"id": "order_bad_amt", "amount": 100, "currency": "INR", "status": "created"}
 
-    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None):
+    def fake_create_order(cfg, *, amount_paise, receipt, currency="INR", notes=None, transfers=None):
         return fake_resp
 
     monkeypatch.setattr("app.main.create_razorpay_order", fake_create_order)

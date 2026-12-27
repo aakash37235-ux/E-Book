@@ -63,7 +63,19 @@ export function AdminPage() {
   const [passNotice, setPassNotice] = useState("");
   const [passErr, setPassErr] = useState("");
 
+  const [showPayoutPanel, setShowPayoutPanel] = useState(false);
+  const [payoutAccId, setPayoutAccId] = useState("");
+  const [payoutNotice, setPayoutNotice] = useState("");
+  const [payoutErr, setPayoutErr] = useState("");
+  const [payoutSaving, setPayoutSaving] = useState(false);
+
   const isSeller = user && (user.role === "seller" || user.role === "owner");
+
+  useEffect(() => {
+    if (user) {
+      setPayoutAccId(user.razorpay_account_id || "");
+    }
+  }, [user]);
 
   const loadDashboard = useCallback(async () => {
     if (!isSeller) return;
@@ -359,12 +371,108 @@ export function AdminPage() {
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {user.role === "owner" && <Link to="/owner" className="btn btn-forest btn-sm">Owner Dashboard</Link>}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setPayoutErr("");
+                setPayoutNotice("");
+                setShowPayoutPanel((v) => !v);
+              }}
+            >
+              Payout Account
+            </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowPassPanel((v) => !v)}>
               Change Passcode
             </button>
           </div>
         </div>
       </div>
+
+      {showPayoutPanel && (
+        <section className="panel" style={{ marginBottom: 20, maxWidth: 560 }}>
+          <h2 className="section-title" style={{ fontSize: "1.1rem", marginBottom: 6 }}>
+            Automated Payouts (Razorpay Route — Test Mode)
+          </h2>
+          <p style={{ color: "var(--ink-secondary)", fontSize: "0.86rem", marginBottom: 10 }}>
+            <strong>Medhira never stores your bank account number, IFSC, or UPI ID.</strong> Complete KYC and bank onboarding directly in Razorpay Route, then paste only your linked account ID (starting with <code>acc_</code>). Your 80% share after Razorpay&rsquo;s ~2% fee transfers automatically at payment time.
+          </p>
+          <p style={{ fontSize: "0.86rem", marginBottom: 12 }}>
+            Current status:{" "}
+            {user.razorpay_account_id ? (
+              <strong style={{ color: "var(--forest)" }}>Connected ({user.razorpay_account_id})</strong>
+            ) : (
+              <strong style={{ color: "#9b1c1c" }}>Not connected yet — connect a Razorpay Route linked account ID (acc_…) to receive automated payouts.</strong>
+            )}
+          </p>
+          {payoutErr && <div className="form-message is-error" role="alert">{payoutErr}</div>}
+          {payoutNotice && <div className="form-message is-success" role="status">{payoutNotice}</div>}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setPayoutErr("");
+              setPayoutNotice("");
+              setPayoutSaving(true);
+              try {
+                const res = await apiRequest("/api/seller/payout-account", {
+                  method: "PATCH",
+                  body: { razorpay_account_id: payoutAccId.trim() },
+                });
+                setUser(res.user);
+                setPayoutNotice("Razorpay Route linked account ID saved (test mode).");
+                showToast("Payout account ID saved.");
+              } catch (err) {
+                setPayoutErr(err.message);
+              } finally {
+                setPayoutSaving(false);
+              }
+            }}
+          >
+            <div className="form-group">
+              <label className="form-label" htmlFor="pa-acc">Razorpay Linked Account ID (acc_… only — never bank/IFSC/UPI)</label>
+              <input
+                id="pa-acc"
+                className="form-input"
+                value={payoutAccId}
+                onChange={(e) => setPayoutAccId(e.target.value)}
+                placeholder="e.g. acc_Abc123XYZ"
+                spellCheck="false"
+                autoComplete="off"
+                required
+              />
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={payoutSaving}>
+                {payoutSaving ? "Saving…" : "Save Linked Account ID"}
+              </button>
+              {user.razorpay_account_id && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={payoutSaving}
+                  onClick={async () => {
+                    setPayoutErr("");
+                    setPayoutNotice("");
+                    setPayoutSaving(true);
+                    try {
+                      const res = await apiRequest("/api/seller/payout-account", { method: "DELETE" });
+                      setUser(res.user);
+                      setPayoutAccId("");
+                      setPayoutNotice("Linked account ID removed.");
+                    } catch (err) {
+                      setPayoutErr(err.message);
+                    } finally {
+                      setPayoutSaving(false);
+                    }
+                  }}
+                >
+                  Unlink
+                </button>
+              )}
+            </div>
+          </form>
+        </section>
+      )}
 
       {showPassPanel && (
         <section className="panel" style={{ marginBottom: 20, maxWidth: 460 }}>
@@ -576,6 +684,12 @@ export function AdminPage() {
                 <p style={{ color: "var(--ink-secondary)", fontSize: "0.9rem" }}>
                   Buyer: {o.buyer_name} • Sale: {formatRupees(o.price)} • Razorpay fee: <strong>{formatRupees(o.gateway_fee || 0)}</strong> • Your 80%: <strong>{formatRupees(o.seller_share_80)}</strong> • Medhira 20%: {formatRupees(o.commission_20)}
                 </p>
+                {o.payment_provider === "razorpay" && (
+                  <p style={{ color: "var(--ink-secondary)", fontSize: "0.84rem", marginTop: 4 }}>
+                    Route payout status: <strong>{o.transfer_status === "unlinked" ? "No linked account yet (add acc_…)" : (o.transfer_status || "pending")}</strong>
+                    {o.transfer_id ? ` • Transfer ID: ${o.transfer_id}` : ""}
+                  </p>
+                )}
               </div>
             ))
           )}
