@@ -1810,7 +1810,8 @@ p {
 }
 
 .store-section,
-.sample-section {
+.sample-section,
+#about-the-seller {
   scroll-margin-top: 96px;
 }
 
@@ -1820,6 +1821,7 @@ p {
 @media (max-width: 600px) {
   #change-passcode-panel,
   #add-form-error,
+  #about-the-seller,
   .tabs-row,
   .page-header {
     scroll-margin-top: 160px;
