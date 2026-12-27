@@ -34,31 +34,32 @@ def create_app_engine(database_url: str) -> Engine:
     return engine
 
 
-def ensure_schema_migrations(engine: Engine) -> None:
-    """Safely and atomically add new columns to existing deployments."""
+def _ensure_column(engine: Engine, table: str, column: str, sql_def: str) -> None:
     inspector = inspect(engine)
-    if "order_items" not in inspector.get_table_names():
+    if table not in inspector.get_table_names():
         return
     if engine.dialect.name == "postgresql":
         with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "ALTER TABLE order_items "
-                    "ADD COLUMN IF NOT EXISTS gateway_fee INTEGER NOT NULL DEFAULT 0"
-                )
-            )
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {sql_def}"))
         return
-    cols = {c["name"] for c in inspector.get_columns("order_items")}
-    if "gateway_fee" not in cols:
+    cols = {c["name"] for c in inspector.get_columns(table)}
+    if column not in cols:
         try:
             with engine.begin() as conn:
-                conn.execute(
-                    text("ALTER TABLE order_items ADD COLUMN gateway_fee INTEGER NOT NULL DEFAULT 0")
-                )
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_def}"))
         except OperationalError as exc:
             # Safe if a concurrent worker added the column right between inspect and ALTER.
             if "duplicate column" not in str(exc).lower():
                 raise
+
+
+def ensure_schema_migrations(engine: Engine) -> None:
+    """Safely and atomically add new columns to existing deployments."""
+    _ensure_column(engine, "order_items", "gateway_fee", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(engine, "users", "shop_name", "VARCHAR(160)")
+    _ensure_column(engine, "users", "address", "VARCHAR(400)")
+    _ensure_column(engine, "books", "display_shop_name", "VARCHAR(160)")
+    _ensure_column(engine, "books", "display_address", "VARCHAR(400)")
 
 
 def make_session_factory(engine: Engine) -> sessionmaker:

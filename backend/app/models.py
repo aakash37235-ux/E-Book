@@ -36,6 +36,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(16), nullable=False, default="buyer")
     seller_id: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True, index=True)
+    shop_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(400), nullable=True)
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     mobile: Mapped[str | None] = mapped_column(String(24), nullable=True)  # Contact only — never SMS
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -78,6 +80,8 @@ class Book(Base):
     seller_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     # Display-only seller card shown to buyers (keeps invented presses on b02-b15 while AKASH-001 manages them)
     display_seller_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    display_shop_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    display_address: Mapped[str | None] = mapped_column(String(400), nullable=True)
     display_city: Mapped[str] = mapped_column(String(120), nullable=False)
     display_is_new: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     display_badge: Mapped[str | None] = mapped_column(String(40), nullable=True)

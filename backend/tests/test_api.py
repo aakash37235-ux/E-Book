@@ -66,11 +66,23 @@ def test_health_and_seeded_books_issue_40(test_env):
     by_id = {b["id"]: b for b in books}
     assert by_id["b01"]["seller"]["name"] == "Akash Prabhu"
     assert by_id["b01"]["seller"]["seller_id"] == "AKASH-001"
+    assert by_id["b01"]["seller"]["shop_name"] is None
+    assert by_id["b01"]["seller"]["address"] is None
     assert by_id["b01"]["seller"]["is_new"] is True
-    # b02-b15 keep their invented display seller, never showing AKASH-001 publicly
+    # Issue #40 + #80: b02-b15 keep their invented buyer-facing seller name/shop/address
+    # while Seller ID is now shown on EVERY book, and email/mobile are never exposed.
     assert by_id["b02"]["seller"]["name"] == "Deccan Desk Press"
-    assert by_id["b02"]["seller"]["seller_id"] is None
+    assert by_id["b02"]["seller"]["seller_id"] == "AKASH-001"
+    assert by_id["b02"]["seller"]["shop_name"] == "Deccan Desk Bookshop"
+    assert by_id["b02"]["seller"]["address"]
     assert by_id["b02"]["seller"]["is_new"] is False
+    for b in books:
+        assert "email" not in b["seller"]
+        assert "mobile" not in b["seller"]
+        assert b["seller"]["seller_id"] == "AKASH-001"
+        if b["id"] != "b01":
+            assert b["seller"]["shop_name"]
+            assert b["seller"]["address"]
     # Search and shelf filtering work
     assert len(c.get("/api/books?shelf=trending").json()["books"]) >= 3
     assert len(c.get("/api/books?category=Fiction").json()["books"]) >= 1
@@ -554,3 +566,106 @@ def test_production_without_database_url_fails_fast(monkeypatch: pytest.MonkeyPa
 
     with pytest.raises(RuntimeError):
         load_settings()
+
+
+def test_seller_shop_details_and_privacy_issue_80(test_env):
+    c = test_env["client"]
+    app = test_env["app"]
+    SessionLocal = test_env["SessionLocal"]
+
+    # 1. Seller signs up with shop name + address
+    seller = _new_client(app)
+    res = seller.post(
+        "/api/auth/seller-signup",
+        json={
+            "name": "Priya Raman",
+            "shop_name": "Priya Book House",
+            "address": "12 Temple Street, Madurai, Tamil Nadu 625001",
+            "city": "Madurai, Tamil Nadu",
+            "mobile": "9876543210",
+            "email": "priya-shop@example.com",
+            "password": "password123",
+            "owns_rights": True,
+        },
+    )
+    assert res.status_code == 201
+    seller_user = res.json()["user"]
+    assert seller_user["shop_name"] == "Priya Book House"
+    assert seller_user["address"] == "12 Temple Street, Madurai, Tamil Nadu 625001"
+
+    # Publish a book -> public book page shows shop name, seller name, Seller ID, address — NEVER email/mobile
+    created = seller.post(
+        "/api/books",
+        json={
+            "title": "Madurai Mornings",
+            "author": "Priya Raman",
+            "category": "Fiction",
+            "shelf": "new",
+            "language": "English",
+            "format": "PDF",
+            "pages": 80,
+            "mrp": 250,
+            "price": 199,
+            "description": "A short story collection.",
+            "owns_rights": True,
+            "sample_pages": [{"heading": "Ch 1", "text": "Dawn at the gopuram."}],
+        },
+    )
+    assert created.status_code == 201
+    bid = created.json()["book"]["id"]
+    pub = c.get(f"/api/books/{bid}").json()["book"]["seller"]
+    assert pub["shop_name"] == "Priya Book House"
+    assert pub["name"] == "Priya Raman"
+    assert pub["seller_id"] == seller_user["seller_id"]
+    assert pub["address"] == "12 Temple Street, Madurai, Tamil Nadu 625001"
+    assert "email" not in pub and "mobile" not in pub
+    assert "priya-shop@example.com" not in str(pub)
+    assert "9876543210" not in str(pub)
+
+    # 2. Seller edits shop name & address from dashboard -> book updates immediately
+    upd = seller.patch(
+        "/api/seller/profile",
+        json={
+            "shop_name": "Priya Heritage Books",
+            "address": "45 West Masi Street, Madurai, Tamil Nadu 625001",
+            "city": "Madurai, Tamil Nadu",
+        },
+    )
+    assert upd.status_code == 200
+    pub2 = c.get(f"/api/books/{bid}").json()["book"]["seller"]
+    assert pub2["shop_name"] == "Priya Heritage Books"
+    assert pub2["address"] == "45 West Masi Street, Madurai, Tamil Nadu 625001"
+
+    # 3. AKASH-001 setting shop details updates b01 while keeping b02's invented display details
+    owner = _new_client(app)
+    assert owner.post("/api/owner/setup", json={"email": "owner80@example.com", "password": "ownerpass123"}).status_code == 201
+    ow_upd = owner.patch(
+        "/api/seller/profile",
+        json={
+            "shop_name": "Medhira Owner Shelf",
+            "address": "9 Example Lane, Mylapore, Chennai, Tamil Nadu 600004",
+        },
+    )
+    assert ow_upd.status_code == 200
+    b01 = c.get("/api/books/b01").json()["book"]["seller"]
+    b02 = c.get("/api/books/b02").json()["book"]["seller"]
+    assert b01["shop_name"] == "Medhira Owner Shelf"
+    assert b01["address"] == "9 Example Lane, Mylapore, Chennai, Tamil Nadu 600004"
+    assert b02["name"] == "Deccan Desk Press"
+    assert b02["shop_name"] == "Deccan Desk Bookshop"
+
+    # 4. Seeder backfills empty shop details on existing live sample books without overwriting saved values
+    from app.models import Book
+    from app.seed import seed_sample_books
+
+    with SessionLocal() as db:
+        row_b02 = db.get(Book, "b02")
+        row_b02.display_shop_name = None
+        row_b02.display_address = None
+        db.commit()
+        seed_sample_books(db)
+        db.refresh(row_b02)
+        assert row_b02.display_shop_name == "Deccan Desk Bookshop"
+        assert row_b02.display_address
+        row_b01 = db.get(Book, "b01")
+        assert row_b01.display_shop_name == "Medhira Owner Shelf"
