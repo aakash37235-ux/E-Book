@@ -1358,8 +1358,9 @@ def create_app(
     @app.get("/api/library")
     def get_library(user: User = Depends(require_user), db: Session = Depends(get_db)):
         rows = db.execute(
-            select(LibraryEntry, Book)
+            select(LibraryEntry, Book, Order)
             .join(Book, Book.id == LibraryEntry.book_id)
+            .outerjoin(Order, Order.id == LibraryEntry.order_id)
             .where(LibraryEntry.user_id == user.id)
             .order_by(LibraryEntry.purchased_at.desc())
         ).all()
@@ -1367,9 +1368,12 @@ def create_app(
             "entries": [
                 {
                     "purchased_at": ensure_utc(entry.purchased_at).isoformat(),
+                    "order_code": order.order_code if order else None,
+                    "order_status": order.status if order else None,
+                    "payment_provider": order.payment_provider if order else None,
                     "book": _serialize_book(book),
                 }
-                for entry, book in rows
+                for entry, book, order in rows
             ]
         }
 

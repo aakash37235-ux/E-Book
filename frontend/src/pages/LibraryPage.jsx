@@ -59,13 +59,15 @@ export function LibraryPage() {
       ) : entries.length === 0 ? (
         <div className="empty-state">
           <h2>Your library is empty</h2>
-          <p>Browse our sample ebooks and complete a demo checkout to read here.</p>
+          <p>Browse our ebooks and complete checkout to read here.</p>
           <Link to="/" className="btn btn-primary">Browse E-Books</Link>
         </div>
       ) : (
         <div className="library-grid">
           {entries.map((entry) => {
             const book = entry.book;
+            const isPaidRazorpay =
+              entry.payment_provider === "razorpay" && entry.order_status === "paid";
             return (
               <article key={book.id} className="library-card">
                 <div className="book-cover-wrap">
@@ -81,7 +83,16 @@ export function LibraryPage() {
                   {book.is_deleted && <span className="owned-tag">Kept for You</span>}
                 </div>
                 <div className="library-card-body">
-                  <span className="sample-badge">Sample Purchase</span>
+                  <span
+                    className="sample-badge"
+                    style={
+                      isPaidRazorpay
+                        ? { background: "#e6f4ee", color: "var(--forest)" }
+                        : undefined
+                    }
+                  >
+                    {isPaidRazorpay ? "Paid (Razorpay)" : "Sample Purchase"}
+                  </span>
                   <h2 className="book-title">{book.title}</h2>
                   <p className="book-author">by {book.author}</p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
