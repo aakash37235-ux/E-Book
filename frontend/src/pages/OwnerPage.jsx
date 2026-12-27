@@ -266,7 +266,7 @@ export function OwnerPage() {
         <div className="admin-header-bar">
           <div>
             <h1 className="page-title">Owner Dashboard (AKASH-001)</h1>
-            <p className="page-subtitle">Store-wide totals, 20% / 80% commission split, ratings moderation, and private seller feedback inbox.</p>
+            <p className="page-subtitle">Store-wide totals — Razorpay ~2% fee comes off first, then 20% Medhira / 80% seller split. Includes ratings moderation and private seller feedback.</p>
           </div>
           <Link to="/admin" className="btn btn-secondary btn-sm">Manage My Books</Link>
         </div>
@@ -274,8 +274,9 @@ export function OwnerPage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 12, marginBottom: 24 }}>
         <div className="stat-card"><div className="stat-label">Total Revenue</div><div className="stat-value">{formatRupees(t.total_revenue)}</div></div>
-        <div className="stat-card"><div className="stat-label">Medhira 20% Commission</div><div className="stat-value" style={{ color: "var(--forest)" }}>{formatRupees(t.total_commission)}</div></div>
-        <div className="stat-card"><div className="stat-label">Paid to Sellers (80%)</div><div className="stat-value" style={{ color: "var(--accent)" }}>{formatRupees(t.total_seller_payout)}</div></div>
+        <div className="stat-card"><div className="stat-label">Razorpay Fees (~2%)</div><div className="stat-value">{formatRupees(t.total_gateway_fee || 0)}</div></div>
+        <div className="stat-card"><div className="stat-label">Medhira Share (20%)</div><div className="stat-value" style={{ color: "var(--forest)" }}>{formatRupees(t.total_commission)}</div></div>
+        <div className="stat-card"><div className="stat-label">Seller Earnings (80%)</div><div className="stat-value" style={{ color: "var(--accent)" }}>{formatRupees(t.total_seller_payout)}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Sellers</div><div className="stat-value">{t.sellers_count}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Buyers</div><div className="stat-value">{t.buyers_count}</div></div>
         <div className="stat-card"><div className="stat-label">Number of Books</div><div className="stat-value">{t.books_count}</div></div>
@@ -353,15 +354,26 @@ export function OwnerPage() {
           {orders.length === 0 ? (
             <div className="empty-state"><h2>No orders yet</h2><p>Completed demo/test orders will appear here.</p></div>
           ) : (
-            orders.map((o) => (
-              <div key={o.order_code} className="panel" style={{ marginBottom: 10 }}>
-                <div className="review-card-head">
-                  <strong>{o.order_code} — {o.buyer_name}</strong>
-                  <strong>{formatRupees(o.total_amount)}</strong>
+            orders.map((o) => {
+              const feeTotal = o.gateway_fee_total ?? (o.items || []).reduce((s, it) => s + (it.gateway_fee || 0), 0);
+              const commTotal = o.commission_total ?? (o.items || []).reduce((s, it) => s + (it.commission_20 || 0), 0);
+              const shareTotal = o.seller_share_total ?? (o.items || []).reduce((s, it) => s + (it.seller_share_80 || 0), 0);
+              return (
+                <div key={o.order_code} className="panel" style={{ marginBottom: 10 }}>
+                  <div className="review-card-head">
+                    <strong>{o.order_code} — {o.buyer_name}</strong>
+                    <strong>{formatRupees(o.total_amount)}</strong>
+                  </div>
+                  <p style={{ fontSize: "0.86rem", color: "var(--ink-secondary)", marginTop: 4 }}>
+                    {o.buyer_email} • {o.payment_provider === "razorpay" ? "Razorpay Test" : "Demo"} • Status: <strong>{o.status}</strong>
+                    {o.payment_ref ? ` • Ref: ${o.payment_ref}` : ""}
+                  </p>
+                  <p style={{ fontSize: "0.88rem", color: "var(--ink-secondary)", marginTop: 4 }}>
+                    Razorpay fee: <strong>{formatRupees(feeTotal)}</strong> • Seller earnings (80%): <strong>{formatRupees(shareTotal)}</strong> • Medhira share (20%): <strong>{formatRupees(commTotal)}</strong>
+                  </p>
                 </div>
-                <p style={{ fontSize: "0.86rem", color: "var(--ink-secondary)" }}>{o.buyer_email} • {o.status}</p>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

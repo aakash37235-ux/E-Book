@@ -118,6 +118,22 @@ class DemoCheckoutRequest(StrictModel):
     buyer_address: str = Field(min_length=2, max_length=400)
 
 
+class RazorpayCreateOrderRequest(StrictModel):
+    book_ids: list[str] = Field(min_length=1, max_length=25)
+    buyer_address: str = Field(min_length=2, max_length=400)
+
+
+class RazorpayVerifyRequest(StrictModel):
+    razorpay_order_id: str = Field(min_length=3, max_length=100)
+    razorpay_payment_id: str = Field(default="", max_length=100)
+    razorpay_signature: str = Field(default="", max_length=200)
+
+
+class RazorpayFailRequest(StrictModel):
+    razorpay_order_id: str = Field(min_length=3, max_length=100)
+    reason: str = Field(default="", max_length=300)
+
+
 class ReviewRequest(StrictModel):
     rating: int = Field(ge=1, le=5)
     comment: str = Field(min_length=1, max_length=1000)

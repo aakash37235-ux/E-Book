@@ -11,6 +11,7 @@ SESSION_TTL_DAYS = 14
 OTP_TTL_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
 COMMISSION_RATE = 0.20  # Medhira keeps 20%, seller keeps 80%
+RAZORPAY_FEE_RATE = 0.02  # Razorpay ~2% fee comes off FIRST before the 80/20 split (Issue #64)
 MIN_OWNER_SETUP_KEY_LEN = 16
 
 
