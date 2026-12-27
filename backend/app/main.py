@@ -51,8 +51,10 @@ from app.models import (
 from app.razorpay_service import (
     RazorpayError,
     create_razorpay_order,
+    fetch_razorpay_payment,
     is_razorpay_configured,
     is_razorpay_test_key,
+    refund_razorpay_payment,
     verify_razorpay_signature,
 )
 from app.schemas import (
@@ -895,12 +897,51 @@ def create_app(
             for it in items
         ]
 
+    def _attempt_duplicate_payment_refund(
+        *,
+        db: Session,
+        order: Order,
+        rzp_order_id: str,
+        rzp_payment_id: str,
+        reason: str,
+    ) -> str:
+        """Initiate a test-mode refund when a verified captured payment cannot be fulfilled."""
+        try:
+            refund = refund_razorpay_payment(
+                cfg,
+                payment_id=rzp_payment_id,
+                amount_paise=order.total_amount * 100,
+                notes={"medhira_order_code": order.order_code, "reason": reason[:120]},
+            )
+            refund_id = str(refund.get("id") or "initiated")
+            order.payment_ref = f"{rzp_order_id}|{rzp_payment_id}|refunded:{refund_id}"
+            order.status = "failed"
+            db.commit()
+            return (
+                f"{reason} A test-mode refund ({refund_id}) has been initiated "
+                f"for payment {rzp_payment_id}."
+            )
+        except RazorpayError:
+            logger.error("razorpay_duplicate_refund_pending order=%s payment=%s", order.order_code, rzp_payment_id)
+            order.payment_ref = f"{rzp_order_id}|{rzp_payment_id}|refund_pending"
+            order.status = "failed"
+            db.commit()
+            return (
+                f"{reason} Please contact Medhira support with payment ID "
+                f"{rzp_payment_id} for a refund."
+            )
+
     @app.post("/api/checkout/razorpay/create-order", status_code=201)
     def razorpay_create_order(
         payload: RazorpayCreateOrderRequest,
+        request: Request,
         user: User = Depends(require_user),
         db: Session = Depends(get_db),
     ):
+        ip = _client_ip(request)
+        _check_rate_limit(f"rzp_create:user:{user.id}", 10, 15 * 60)
+        _check_rate_limit(f"rzp_create:ip:{ip}", 20, 15 * 60)
+
         if not is_razorpay_configured(cfg):
             raise HTTPException(
                 status_code=503,
@@ -979,9 +1020,22 @@ def create_app(
     @app.post("/api/checkout/razorpay/verify")
     def razorpay_verify_payment(
         payload: RazorpayVerifyRequest,
+        request: Request,
         user: User = Depends(require_user),
         db: Session = Depends(get_db),
     ):
+        ip = _client_ip(request)
+        _check_rate_limit(f"rzp_verify:user:{user.id}", 20, 15 * 60)
+        _check_rate_limit(f"rzp_verify:ip:{ip}", 30, 15 * 60)
+
+        # Check server config BEFORE touching any order row so a missing or
+        # rotated secret returns 503 instead of permanently failing real payments.
+        if not is_razorpay_configured(cfg) or not is_razorpay_test_key(cfg.razorpay_key_id):
+            raise HTTPException(
+                status_code=503,
+                detail="Razorpay test-mode verification is temporarily unavailable. Your order was not marked failed.",
+            )
+
         rzp_order_id = payload.razorpay_order_id.strip()
         rzp_payment_id = payload.razorpay_payment_id.strip()
         rzp_signature = payload.razorpay_signature.strip()
@@ -992,11 +1046,13 @@ def create_app(
                 Order.payment_provider == "razorpay",
                 or_(
                     Order.payment_ref == rzp_order_id,
-                    Order.payment_ref.like(f"{rzp_order_id}|%"),
+                    Order.payment_ref.startswith(f"{rzp_order_id}|", autoescape=True),
                 ),
             )
         )
-        if not order:
+        if not order or not order.payment_ref or not (
+            order.payment_ref == rzp_order_id or order.payment_ref.startswith(f"{rzp_order_id}|")
+        ):
             raise HTTPException(status_code=404, detail="Razorpay order not found.")
 
         valid = verify_razorpay_signature(
@@ -1033,10 +1089,56 @@ def create_app(
                 }
             }
 
-        if order.status != "pending":
-            raise HTTPException(status_code=409, detail="This order can no longer be completed.")
+        if "|refunded:" in (order.payment_ref or ""):
+            raise HTTPException(
+                status_code=409,
+                detail="This payment was already refunded because you already owned one of the books.",
+            )
 
-        # Re-check ownership before granting to guard against concurrent purchases.
+        # Confirm directly with Razorpay that the payment is captured for this
+        # exact order ID, currency, and amount before unlocking any books.
+        try:
+            payment = fetch_razorpay_payment(cfg, payment_id=rzp_payment_id)
+        except RazorpayError as exc:
+            # Do NOT mark the order failed on a transient Razorpay API error.
+            raise HTTPException(status_code=502, detail=str(exc))
+
+        expected_amount_paise = order.total_amount * 100
+        try:
+            paid_amount_paise = int(payment.get("amount", -1))
+        except (TypeError, ValueError):
+            paid_amount_paise = -1
+        paid_order_id = str(payment.get("order_id") or "")
+        paid_currency = str(payment.get("currency") or "").upper()
+        paid_status = str(payment.get("status") or "").lower()
+
+        if paid_order_id != rzp_order_id or paid_currency != "INR" or paid_amount_paise != expected_amount_paise:
+            if order.status == "pending":
+                order.status = "failed"
+                db.commit()
+            raise HTTPException(
+                status_code=400,
+                detail="Payment amount or order details did not match. No book was added to your library.",
+            )
+
+        if paid_status == "authorized":
+            # Keep pending so verification can succeed once Razorpay captures it.
+            raise HTTPException(
+                status_code=409,
+                detail="Payment is authorized but not yet captured by Razorpay. Please try verifying again shortly.",
+            )
+
+        if paid_status != "captured":
+            if order.status == "pending":
+                order.status = "failed"
+                db.commit()
+            raise HTTPException(
+                status_code=400,
+                detail="Payment was not captured by Razorpay. No book was added to your library.",
+            )
+
+        # Recovery: both "pending" and previously "failed" orders can complete
+        # once signature + Razorpay capture + exact amount are all confirmed.
         for it in items:
             exists = db.scalar(
                 select(LibraryEntry.id).where(
@@ -1044,9 +1146,14 @@ def create_app(
                 )
             )
             if exists:
-                order.status = "failed"
-                db.commit()
-                raise HTTPException(status_code=409, detail=f"You already own '{it.title_snapshot}'.")
+                msg = _attempt_duplicate_payment_refund(
+                    db=db,
+                    order=order,
+                    rzp_order_id=rzp_order_id,
+                    rzp_payment_id=rzp_payment_id,
+                    reason=f"You already own '{it.title_snapshot}'.",
+                )
+                raise HTTPException(status_code=409, detail=msg)
 
         order.status = "paid"
         order.payment_ref = expected_ref
@@ -1057,6 +1164,16 @@ def create_app(
             db.commit()
         except IntegrityError:
             db.rollback()
+            order = db.get(Order, order.id)
+            if order:
+                msg = _attempt_duplicate_payment_refund(
+                    db=db,
+                    order=order,
+                    rzp_order_id=rzp_order_id,
+                    rzp_payment_id=rzp_payment_id,
+                    reason="You already own one of these books.",
+                )
+                raise HTTPException(status_code=409, detail=msg)
             raise HTTPException(status_code=409, detail="You already own one of these books.")
 
         return {
@@ -1074,9 +1191,14 @@ def create_app(
     @app.post("/api/checkout/razorpay/fail")
     def razorpay_mark_failed(
         payload: RazorpayFailRequest,
+        request: Request,
         user: User = Depends(require_user),
         db: Session = Depends(get_db),
     ):
+        ip = _client_ip(request)
+        _check_rate_limit(f"rzp_fail:user:{user.id}", 20, 15 * 60)
+        _check_rate_limit(f"rzp_fail:ip:{ip}", 30, 15 * 60)
+
         rzp_order_id = payload.razorpay_order_id.strip()
         order = db.scalar(
             select(Order).where(
