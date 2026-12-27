@@ -34,7 +34,7 @@ from app.config import (
     Settings,
     load_settings,
 )
-from app.database import Base, create_app_engine, make_session_factory
+from app.database import Base, create_app_engine, ensure_schema_migrations, make_session_factory
 from app.email_service import is_email_configured, send_password_reset_otp
 from app.models import (
     Book,
@@ -48,6 +48,13 @@ from app.models import (
     User,
     utcnow,
 )
+from app.razorpay_service import (
+    RazorpayError,
+    create_razorpay_order,
+    is_razorpay_configured,
+    is_razorpay_test_key,
+    verify_razorpay_signature,
+)
 from app.schemas import (
     BookCreateRequest,
     BookUpdateRequest,
@@ -57,6 +64,9 @@ from app.schemas import (
     FeedbackRequest,
     ForgotPasswordRequest,
     OwnerSetupRequest,
+    RazorpayCreateOrderRequest,
+    RazorpayFailRequest,
+    RazorpayVerifyRequest,
     ResetPasswordRequest,
     ReviewModerationRequest,
     ReviewReportRequest,
@@ -68,6 +78,7 @@ from app.schemas import (
 from app.security import (
     clear_session_cookie,
     compute_commission_split,
+    compute_razorpay_split,
     ensure_utc,
     generate_otp,
     generate_session_token,
@@ -164,6 +175,7 @@ def create_app(
     cfg.upload_dir.mkdir(parents=True, exist_ok=True)
     db_engine = engine or create_app_engine(cfg.database_url)
     Base.metadata.create_all(bind=db_engine)
+    ensure_schema_migrations(db_engine)
     SessionLocal = session_factory or make_session_factory(db_engine)
 
     with SessionLocal() as init_db:
@@ -286,12 +298,17 @@ def create_app(
 
     @app.get("/api/payments/razorpay/status")
     def razorpay_status():
-        # Wired to both test keys now (Issue #34 still needs the real
-        # order-creation + signature-verification flow before any payment works).
+        configured = is_razorpay_configured(cfg) and is_razorpay_test_key(cfg.razorpay_key_id)
+        if not is_razorpay_configured(cfg):
+            msg = "Razorpay test-mode payment is not configured on this server yet."
+        elif not is_razorpay_test_key(cfg.razorpay_key_id):
+            msg = "Razorpay test-mode payment is disabled because a non-test key was detected."
+        else:
+            msg = "Razorpay test mode is ready (no real money is charged). UPI is shown first."
         return {
-            "configured": bool(cfg.razorpay_key_id and cfg.razorpay_key_secret),
+            "configured": configured,
             "mode": "test",
-            "message": "Razorpay test-mode checkout is tracked in Issue #34.",
+            "message": msg,
         }
 
     # ---------- Owner One-Time Setup ----------
@@ -838,10 +855,242 @@ def create_app(
             "order": {
                 "order_code": order.order_code,
                 "status": order.status,
+                "payment_provider": order.payment_provider,
                 "total_amount": order.total_amount,
-                "items": item_out,
+                "gateway_fee_total": 0,
+                "items": [
+                    {**it, "gateway_fee": 0}
+                    for it in item_out
+                ],
             }
         }
+
+    # ---------- Razorpay TEST-Mode Checkout (Issue #64 / Issue #34) ----------
+
+    def _validate_purchasable_books(db: Session, user: User, book_ids: list[str]) -> list[Book]:
+        unique_ids = list(dict.fromkeys(book_ids))
+        books: list[Book] = []
+        for bid in unique_ids:
+            book = db.get(Book, bid)
+            if not book or book.is_deleted or book.is_hidden:
+                raise HTTPException(status_code=400, detail=f"Book '{bid}' is not available for purchase.")
+            already = db.scalar(
+                select(LibraryEntry).where(LibraryEntry.user_id == user.id, LibraryEntry.book_id == bid)
+            )
+            if already:
+                raise HTTPException(status_code=409, detail=f"You already own '{book.title}'.")
+            books.append(book)
+        return books
+
+    def _serialize_order_items(items: list[OrderItem]) -> list[dict]:
+        return [
+            {
+                "book_id": it.book_id,
+                "title": it.title_snapshot,
+                "price": it.price_snapshot,
+                "gateway_fee": it.gateway_fee,
+                "commission_20": it.commission_20,
+                "seller_share_80": it.seller_share_80,
+            }
+            for it in items
+        ]
+
+    @app.post("/api/checkout/razorpay/create-order", status_code=201)
+    def razorpay_create_order(
+        payload: RazorpayCreateOrderRequest,
+        user: User = Depends(require_user),
+        db: Session = Depends(get_db),
+    ):
+        if not is_razorpay_configured(cfg):
+            raise HTTPException(
+                status_code=503,
+                detail="Razorpay test-mode payment is not configured on this server yet.",
+            )
+        if not is_razorpay_test_key(cfg.razorpay_key_id):
+            raise HTTPException(
+                status_code=503,
+                detail="Only Razorpay test-mode keys are allowed right now.",
+            )
+
+        books = _validate_purchasable_books(db, user, payload.book_ids)
+        total_rupees = sum(b.price for b in books)
+        amount_paise = total_rupees * 100
+        if amount_paise < 100:
+            raise HTTPException(
+                status_code=400,
+                detail="Razorpay requires a minimum order amount of ₹1.",
+            )
+
+        order = Order(
+            order_code=f"MED-{secrets.token_hex(4).upper()}",
+            buyer_id=user.id,
+            buyer_name=user.name,
+            buyer_email=user.email,
+            buyer_address=payload.buyer_address,
+            status="pending",
+            total_amount=total_rupees,
+            payment_provider="razorpay",
+        )
+        db.add(order)
+        db.flush()
+
+        for b in books:
+            # Owner decision (27 Dec 2026): Razorpay ~2% fee off FIRST, then 20%/80% split.
+            gateway_fee, commission, seller_share = compute_razorpay_split(b.price)
+            db.add(
+                OrderItem(
+                    order_id=order.id,
+                    book_id=b.id,
+                    seller_id=b.seller_id,
+                    title_snapshot=b.title,
+                    price_snapshot=b.price,
+                    gateway_fee=gateway_fee,
+                    commission_20=commission,
+                    seller_share_80=seller_share,
+                )
+            )
+
+        try:
+            rzp_order = create_razorpay_order(
+                cfg,
+                amount_paise=amount_paise,
+                receipt=order.order_code,
+                currency="INR",
+                notes={"medhira_order_code": order.order_code},
+            )
+        except RazorpayError as exc:
+            db.rollback()
+            raise HTTPException(status_code=502, detail=str(exc))
+
+        order.payment_ref = str(rzp_order["id"])
+        db.commit()
+
+        return {
+            "key_id": cfg.razorpay_key_id,
+            "razorpay_order_id": order.payment_ref,
+            "order_code": order.order_code,
+            "amount": amount_paise,
+            "currency": str(rzp_order.get("currency") or "INR"),
+            "total_amount": total_rupees,
+            "mode": "test",
+            "prefill": {"name": user.name, "email": user.email},
+        }
+
+    @app.post("/api/checkout/razorpay/verify")
+    def razorpay_verify_payment(
+        payload: RazorpayVerifyRequest,
+        user: User = Depends(require_user),
+        db: Session = Depends(get_db),
+    ):
+        rzp_order_id = payload.razorpay_order_id.strip()
+        rzp_payment_id = payload.razorpay_payment_id.strip()
+        rzp_signature = payload.razorpay_signature.strip()
+
+        order = db.scalar(
+            select(Order).where(
+                Order.buyer_id == user.id,
+                Order.payment_provider == "razorpay",
+                or_(
+                    Order.payment_ref == rzp_order_id,
+                    Order.payment_ref.like(f"{rzp_order_id}|%"),
+                ),
+            )
+        )
+        if not order:
+            raise HTTPException(status_code=404, detail="Razorpay order not found.")
+
+        valid = verify_razorpay_signature(
+            cfg.razorpay_key_secret,
+            order_id=rzp_order_id,
+            payment_id=rzp_payment_id,
+            signature=rzp_signature,
+        )
+        if not valid:
+            # Never overwrite an already-paid order with a spoofed bad signature.
+            if order.status == "pending":
+                order.status = "failed"
+                db.commit()
+            raise HTTPException(
+                status_code=400,
+                detail="Payment signature verification failed. No book was added to your library.",
+            )
+
+        items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+        expected_ref = f"{rzp_order_id}|{rzp_payment_id}"
+
+        if order.status == "paid":
+            if order.payment_ref != expected_ref:
+                raise HTTPException(status_code=409, detail="This order was already paid with another payment ID.")
+            return {
+                "order": {
+                    "order_code": order.order_code,
+                    "status": order.status,
+                    "payment_provider": order.payment_provider,
+                    "payment_ref": order.payment_ref,
+                    "total_amount": order.total_amount,
+                    "gateway_fee_total": sum(it.gateway_fee for it in items),
+                    "items": _serialize_order_items(items),
+                }
+            }
+
+        if order.status != "pending":
+            raise HTTPException(status_code=409, detail="This order can no longer be completed.")
+
+        # Re-check ownership before granting to guard against concurrent purchases.
+        for it in items:
+            exists = db.scalar(
+                select(LibraryEntry.id).where(
+                    LibraryEntry.user_id == user.id, LibraryEntry.book_id == it.book_id
+                )
+            )
+            if exists:
+                order.status = "failed"
+                db.commit()
+                raise HTTPException(status_code=409, detail=f"You already own '{it.title_snapshot}'.")
+
+        order.status = "paid"
+        order.payment_ref = expected_ref
+        for it in items:
+            db.add(LibraryEntry(user_id=user.id, book_id=it.book_id, order_id=order.id))
+
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="You already own one of these books.")
+
+        return {
+            "order": {
+                "order_code": order.order_code,
+                "status": order.status,
+                "payment_provider": order.payment_provider,
+                "payment_ref": order.payment_ref,
+                "total_amount": order.total_amount,
+                "gateway_fee_total": sum(it.gateway_fee for it in items),
+                "items": _serialize_order_items(items),
+            }
+        }
+
+    @app.post("/api/checkout/razorpay/fail")
+    def razorpay_mark_failed(
+        payload: RazorpayFailRequest,
+        user: User = Depends(require_user),
+        db: Session = Depends(get_db),
+    ):
+        rzp_order_id = payload.razorpay_order_id.strip()
+        order = db.scalar(
+            select(Order).where(
+                Order.buyer_id == user.id,
+                Order.payment_provider == "razorpay",
+                Order.payment_ref == rzp_order_id,
+            )
+        )
+        if not order:
+            raise HTTPException(status_code=404, detail="Razorpay order not found.")
+        if order.status == "pending":
+            order.status = "failed"
+            db.commit()
+        return {"ok": True, "status": order.status}
 
     @app.get("/api/library")
     def get_library(user: User = Depends(require_user), db: Session = Depends(get_db)):
@@ -936,7 +1185,10 @@ def create_app(
         rows = db.execute(
             select(OrderItem, Order)
             .join(Order, Order.id == OrderItem.order_id)
-            .where(OrderItem.seller_id == seller.seller_id)
+            .where(
+                OrderItem.seller_id == seller.seller_id,
+                Order.status.in_(("sample_paid", "paid")),
+            )
             .order_by(Order.created_at.desc())
         ).all()
         return {
@@ -946,8 +1198,11 @@ def create_app(
                     "buyer_name": order.buyer_name,
                     "title": item.title_snapshot,
                     "price": item.price_snapshot,
+                    "gateway_fee": item.gateway_fee,
                     "commission_20": item.commission_20,
                     "seller_share_80": item.seller_share_80,
+                    "payment_provider": order.payment_provider,
+                    "status": order.status,
                     "created_at": ensure_utc(order.created_at).isoformat(),
                 }
                 for item, order in rows
@@ -992,17 +1247,22 @@ def create_app(
         orders_count = db.scalar(select(func.count(Order.id))) or 0
         reviews_count = db.scalar(select(func.count(Review.id))) or 0
         feedback_count = db.scalar(select(func.count(SellerFeedback.id))) or 0
-        rev_sum, comm_sum, share_sum = db.execute(
+        # Only completed orders (paid or sample_paid) count toward revenue, fee, and payouts.
+        rev_sum, fee_sum, comm_sum, share_sum = db.execute(
             select(
                 func.coalesce(func.sum(OrderItem.price_snapshot), 0),
+                func.coalesce(func.sum(OrderItem.gateway_fee), 0),
                 func.coalesce(func.sum(OrderItem.commission_20), 0),
                 func.coalesce(func.sum(OrderItem.seller_share_80), 0),
             )
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.status.in_(("sample_paid", "paid")))
         ).one()
 
         return {
             "totals": {
                 "total_revenue": int(rev_sum),
+                "total_gateway_fee": int(fee_sum),
                 "total_commission": int(comm_sum),
                 "total_seller_payout": int(share_sum),
                 "sellers_count": len(seller_users),
@@ -1135,13 +1395,19 @@ def create_app(
                     "buyer_name": o.buyer_name,
                     "buyer_email": o.buyer_email,
                     "status": o.status,
+                    "payment_provider": o.payment_provider,
+                    "payment_ref": o.payment_ref,
                     "total_amount": o.total_amount,
+                    "gateway_fee_total": sum(it.gateway_fee for it in items),
+                    "commission_total": sum(it.commission_20 for it in items),
+                    "seller_share_total": sum(it.seller_share_80 for it in items),
                     "created_at": ensure_utc(o.created_at).isoformat(),
                     "items": [
                         {
                             "title": it.title_snapshot,
                             "seller_id": it.seller_id,
                             "price": it.price_snapshot,
+                            "gateway_fee": it.gateway_fee,
                             "commission_20": it.commission_20,
                             "seller_share_80": it.seller_share_80,
                         }

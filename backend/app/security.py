@@ -9,7 +9,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHashError
 from fastapi import Response
 
-from app.config import SESSION_COOKIE_NAME, SESSION_TTL_DAYS
+from app.config import COMMISSION_RATE, RAZORPAY_FEE_RATE, SESSION_COOKIE_NAME, SESSION_TTL_DAYS
 
 _hasher = PasswordHasher()
 
@@ -65,7 +65,21 @@ def session_expiry() -> datetime:
 
 
 def compute_commission_split(price: int) -> tuple[int, int]:
-    """Server-side 20% Medhira / 80% seller split (rounded cleanly to rupees)."""
-    commission = round(price * 0.20)
+    """Server-side 20% Medhira / 80% seller split for demo orders (no gateway fee)."""
+    commission = round(price * COMMISSION_RATE)
     seller_share = price - commission
     return commission, seller_share
+
+
+def compute_razorpay_split(price: int) -> tuple[int, int, int]:
+    """Owner decision (27 Dec 2026): Razorpay ~2% fee comes off FIRST, then
+    the remaining net amount is split 20% Medhira / 80% seller.
+
+    Example: ₹299 -> fee ₹6, net ₹293 -> Medhira ₹59, seller ₹234.
+    Guarantees gateway_fee + commission_20 + seller_share_80 == price.
+    """
+    gateway_fee = round(price * RAZORPAY_FEE_RATE)
+    net = price - gateway_fee
+    commission = round(net * COMMISSION_RATE)
+    seller_share = net - commission
+    return gateway_fee, commission, seller_share

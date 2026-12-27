@@ -1,7 +1,7 @@
 """SQLAlchemy engine and session helpers (SQLite locally, Postgres in production)."""
 from __future__ import annotations
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -31,6 +31,18 @@ def create_app_engine(database_url: str) -> Engine:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
     return engine
+
+
+def ensure_schema_migrations(engine: Engine) -> None:
+    """Safely add new columns to existing deployments without dropping data."""
+    inspector = inspect(engine)
+    if "order_items" in inspector.get_table_names():
+        cols = {c["name"] for c in inspector.get_columns("order_items")}
+        if "gateway_fee" not in cols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE order_items ADD COLUMN gateway_fee INTEGER NOT NULL DEFAULT 0")
+                )
 
 
 def make_session_factory(engine: Engine) -> sessionmaker:
