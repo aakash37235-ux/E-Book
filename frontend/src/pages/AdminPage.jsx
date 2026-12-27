@@ -343,6 +343,7 @@ export function AdminPage() {
   }
 
   const totalRev = orders.reduce((s, o) => s + o.price, 0);
+  const totalFee = orders.reduce((s, o) => s + (o.gateway_fee || 0), 0);
   const totalShare = orders.reduce((s, o) => s + o.seller_share_80, 0);
   const totalComm = orders.reduce((s, o) => s + o.commission_20, 0);
 
@@ -554,10 +555,11 @@ export function AdminPage() {
         </form>
       ) : tab === "orders" ? (
         <div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 20 }}>
             <div className="stat-card"><div className="stat-label">Your Gross Sales</div><div className="stat-value">{formatRupees(totalRev)}</div></div>
+            <div className="stat-card"><div className="stat-label">Razorpay Fees (~2%)</div><div className="stat-value">{formatRupees(totalFee)}</div></div>
             <div className="stat-card"><div className="stat-label">Your Earnings (80%)</div><div className="stat-value" style={{ color: "var(--accent)" }}>{formatRupees(totalShare)}</div></div>
-            <div className="stat-card"><div className="stat-label">Medhira Fee (20%)</div><div className="stat-value" style={{ color: "var(--forest)" }}>{formatRupees(totalComm)}</div></div>
+            <div className="stat-card"><div className="stat-label">Medhira Share (20%)</div><div className="stat-value" style={{ color: "var(--forest)" }}>{formatRupees(totalComm)}</div></div>
           </div>
           {orders.length === 0 ? (
             <div className="empty-state"><h2>No orders yet</h2><p>Sales of your books will appear here.</p></div>
@@ -566,10 +568,10 @@ export function AdminPage() {
               <div key={`${o.order_code}-${i}`} className="panel" style={{ marginBottom: 10 }}>
                 <div className="review-card-head">
                   <strong>{o.title}</strong>
-                  <span className="sample-badge">{o.order_code}</span>
+                  <span className="sample-badge">{o.payment_provider === "razorpay" ? "Razorpay Test" : "Demo"} • {o.order_code}</span>
                 </div>
                 <p style={{ color: "var(--ink-secondary)", fontSize: "0.9rem" }}>
-                  Buyer: {o.buyer_name} • Sale: {formatRupees(o.price)} • Your 80%: <strong>{formatRupees(o.seller_share_80)}</strong> • Medhira 20%: {formatRupees(o.commission_20)}
+                  Buyer: {o.buyer_name} • Sale: {formatRupees(o.price)} • Razorpay fee: <strong>{formatRupees(o.gateway_fee || 0)}</strong> • Your 80%: <strong>{formatRupees(o.seller_share_80)}</strong> • Medhira 20%: {formatRupees(o.commission_20)}
                 </p>
               </div>
             ))

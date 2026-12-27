@@ -103,12 +103,12 @@ export function CartPage() {
             <h2 className="section-title" style={{ fontSize: "1.18rem", marginBottom: 12 }}>Order Summary</h2>
             <div className="summary-row"><span>Original MRP</span><span>{formatRupees(mrpTotal)}</span></div>
             <div className="summary-row is-savings"><span>Discount savings</span><span>−{formatRupees(savings)}</span></div>
-            <div className="summary-row is-total"><span>Total (Demo)</span><span>{formatRupees(total)}</span></div>
+            <div className="summary-row is-total"><span>Total</span><span>{formatRupees(total)}</span></div>
             <Link to="/checkout" className="btn btn-primary btn-lg btn-block" style={{ marginTop: 18 }}>
-              Proceed to Demo Checkout
+              Proceed to Checkout
             </Link>
             <p className="footer-note" style={{ marginTop: 10 }}>
-              No real money is charged during preview.
+              Test mode only — no real money is charged during preview.
             </p>
           </aside>
         </div>

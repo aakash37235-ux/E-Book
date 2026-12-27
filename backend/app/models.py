@@ -137,6 +137,7 @@ class OrderItem(Base):
     seller_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     title_snapshot: Mapped[str] = mapped_column(String(200), nullable=False)
     price_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
+    gateway_fee: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     commission_20: Mapped[int] = mapped_column(Integer, nullable=False)
     seller_share_80: Mapped[int] = mapped_column(Integer, nullable=False)
 
