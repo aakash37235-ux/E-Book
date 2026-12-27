@@ -39,6 +39,12 @@ export function BookPage() {
     setLoading(true);
     setNotFound(false);
     setPageIdx(0);
+    // A new book must never show the previous book's review draft.
+    setRating(5);
+    setComment("");
+    setReviewMsg("");
+    setReviewErr("");
+    setReviewsData({ count: 0, average: 0, reviews: [] });
     apiRequest(`/api/books/${encodeURIComponent(id)}`)
       .then((data) => {
         setBook(data.book);
@@ -259,11 +265,12 @@ export function BookPage() {
               >
                 Previous Page
               </button>
-              <div className="reader-dots" aria-hidden="true">
+              <div className="reader-dots">
                 {samplePages.map((_, i) => (
                   <button
                     key={i}
                     type="button"
+                    aria-label={`Go to page ${i + 1}`}
                     className={`reader-dot${i === pageIdx ? " is-active" : ""}`}
                     onClick={() => setPageIdx(i)}
                   />

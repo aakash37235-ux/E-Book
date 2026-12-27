@@ -59,6 +59,7 @@ export function AdminPage() {
   const [showPassPanel, setShowPassPanel] = useState(false);
   const [curPass, setCurPass] = useState("");
   const [nextPass, setNextPass] = useState("");
+  const [confirmPass, setConfirmPass] = useState("");
   const [passNotice, setPassNotice] = useState("");
   const [passErr, setPassErr] = useState("");
 
@@ -111,6 +112,20 @@ export function AdminPage() {
     e.preventDefault();
     setFormErr("");
     setFormMsg("");
+    // Client-side checks so the seller finds out before anything is published.
+    if (Number(form.price) > Number(form.mrp)) {
+      setFormErr("Selling price cannot be higher than MRP.");
+      return;
+    }
+    if (addCover && addCover.size > 2 * 1024 * 1024) {
+      setFormErr("Cover image must be 2 MB or smaller.");
+      return;
+    }
+    if (addPdf && addPdf.size > 10 * 1024 * 1024) {
+      setFormErr("Full book PDF must be 10 MB or smaller.");
+      return;
+    }
+    let newId = null;
     try {
       const samplePages = [
         { heading: form.p1h || "Page 1", text: form.p1t },
@@ -135,7 +150,7 @@ export function AdminPage() {
           sample_pages: samplePages,
         },
       });
-      const newId = res.book.id;
+      newId = res.book.id;
       if (addCover) {
         const fd = new FormData();
         fd.append("file", addCover);
@@ -154,7 +169,18 @@ export function AdminPage() {
       await loadDashboard();
       setTab("books");
     } catch (err) {
-      setFormErr(err.message);
+      if (newId) {
+        // The book was created but an upload failed: remove it so a retry
+        // cannot publish a duplicate with no cover/PDF.
+        try {
+          await apiRequest(`/api/books/${encodeURIComponent(newId)}`, { method: "DELETE" });
+        } catch {
+          // Keep the original upload error visible.
+        }
+        setFormErr(`${err.message} The unfinished book was removed, so you can publish it again.`);
+      } else {
+        setFormErr(err.message);
+      }
     }
   };
 
@@ -174,6 +200,10 @@ export function AdminPage() {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editing) return;
+    if (Number(editPrice) > Number(editMrp)) {
+      showToast("Selling price cannot be higher than MRP.");
+      return;
+    }
     try {
       await apiRequest(`/api/books/${encodeURIComponent(editing.id)}`, {
         method: "PATCH",
@@ -242,6 +272,14 @@ export function AdminPage() {
     e.preventDefault();
     setPassErr("");
     setPassNotice("");
+    if (nextPass !== confirmPass) {
+      setPassErr("New passcodes do not match — please type it the same way twice.");
+      return;
+    }
+    if (nextPass === curPass) {
+      setPassErr("New passcode must be different from the current one.");
+      return;
+    }
     try {
       const res = await apiRequest("/api/auth/change-password", {
         method: "POST",
@@ -249,6 +287,7 @@ export function AdminPage() {
       });
       setCurPass("");
       setNextPass("");
+      setConfirmPass("");
       setPassNotice(res.message);
       showToast("Passcode updated.");
     } catch (err) {
@@ -258,6 +297,11 @@ export function AdminPage() {
 
   const handleUploadOnExisting = async (bookId, kind, file) => {
     if (!file) return;
+    const maxBytes = kind === "cover" ? 2 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      showToast(kind === "cover" ? "Cover image must be 2 MB or smaller." : "PDF must be 10 MB or smaller.");
+      return;
+    }
     const fd = new FormData();
     fd.append("file", file);
     try {
@@ -334,6 +378,10 @@ export function AdminPage() {
             <div className="form-group">
               <label className="form-label" htmlFor="cp-next">New Passcode (6+ characters)</label>
               <input id="cp-next" type="password" className="form-input" autoComplete="new-password" minLength={6} value={nextPass} onChange={(e) => setNextPass(e.target.value)} required />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="cp-confirm">Type New Passcode Again</label>
+              <input id="cp-confirm" type="password" className="form-input" autoComplete="new-password" minLength={6} value={confirmPass} onChange={(e) => setConfirmPass(e.target.value)} required />
             </div>
             <button type="submit" className="btn btn-primary btn-sm">Save New Passcode</button>
           </form>
