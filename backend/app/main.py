@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -904,31 +904,93 @@ def create_app(
         rzp_order_id: str,
         rzp_payment_id: str,
         reason: str,
-    ) -> str:
-        """Initiate a test-mode refund when a verified captured payment cannot be fulfilled."""
+    ) -> tuple[str, Order | None]:
+        """Atomically claim a duplicate-payment refund before calling Razorpay.
+
+        Protects both SQLite (no FOR UPDATE row locking) and Postgres so two
+        concurrent verifies for a pre-owned book can NEVER trigger two refunds
+        or refund an order that just flipped to 'paid'.
+        """
+        order_id = order.id
+        order_code = order.order_code
+        amount_paise = order.total_amount * 100
+        expected_ref = f"{rzp_order_id}|{rzp_payment_id}"
+        claim_ref = f"{expected_ref}|refund_in_progress"
+
+        # End any stale read snapshot before attempting the atomic conditional UPDATE.
+        db.rollback()
+        claim = db.execute(
+            update(Order)
+            .where(
+                Order.id == order_id,
+                Order.status != "paid",
+                or_(
+                    Order.payment_ref.is_(None),
+                    and_(
+                        ~Order.payment_ref.contains("|refunded:", autoescape=True),
+                        ~Order.payment_ref.contains("|refund_in_progress", autoescape=True),
+                    ),
+                ),
+            )
+            .values(status="failed", payment_ref=claim_ref)
+        )
+        db.commit()
+
+        if claim.rowcount == 0:
+            fresh = db.scalar(
+                select(Order)
+                .where(Order.id == order_id)
+                .execution_options(populate_existing=True)
+            )
+            if fresh and fresh.status == "paid":
+                if fresh.payment_ref == expected_ref:
+                    return "already_paid", fresh
+                return "message", "This order was already paid with another payment ID."
+            fresh_ref = (fresh.payment_ref or "") if fresh else ""
+            if "|refunded:" in fresh_ref:
+                return (
+                    "message",
+                    "This payment was already refunded because you already owned one of the books.",
+                )
+            if "|refund_in_progress" in fresh_ref:
+                return (
+                    "message",
+                    f"{reason} A test-mode refund is already being processed for payment {rzp_payment_id}.",
+                )
+            return "message", f"{reason} No additional refund was sent for payment {rzp_payment_id}."
+
         try:
             refund = refund_razorpay_payment(
                 cfg,
                 payment_id=rzp_payment_id,
-                amount_paise=order.total_amount * 100,
-                notes={"medhira_order_code": order.order_code, "reason": reason[:120]},
+                amount_paise=amount_paise,
+                notes={"medhira_order_code": order_code, "reason": reason[:120]},
             )
             refund_id = str(refund.get("id") or "initiated")
-            order.payment_ref = f"{rzp_order_id}|{rzp_payment_id}|refunded:{refund_id}"
-            order.status = "failed"
+            final_ref = f"{expected_ref}|refunded:{refund_id}"
+            db.execute(
+                update(Order)
+                .where(Order.id == order_id)
+                .values(status="failed", payment_ref=final_ref)
+            )
             db.commit()
             return (
+                "message",
                 f"{reason} A test-mode refund ({refund_id}) has been initiated "
-                f"for payment {rzp_payment_id}."
+                f"for payment {rzp_payment_id}.",
             )
         except RazorpayError:
-            logger.error("razorpay_duplicate_refund_pending order=%s payment=%s", order.order_code, rzp_payment_id)
-            order.payment_ref = f"{rzp_order_id}|{rzp_payment_id}|refund_pending"
-            order.status = "failed"
+            logger.error("razorpay_duplicate_refund_pending order=%s payment=%s", order_code, rzp_payment_id)
+            db.execute(
+                update(Order)
+                .where(Order.id == order_id)
+                .values(status="failed", payment_ref=f"{expected_ref}|refund_pending")
+            )
             db.commit()
             return (
+                "message",
                 f"{reason} Please contact Medhira support with payment ID "
-                f"{rzp_payment_id} for a refund."
+                f"{rzp_payment_id} for a refund.",
             )
 
     @app.post("/api/checkout/razorpay/create-order", status_code=201)
@@ -1122,6 +1184,11 @@ def create_app(
                     status_code=409,
                     detail="This payment was already refunded because you already owned one of the books.",
                 )
+            if "|refund_in_progress" in (fresh.payment_ref or ""):
+                raise HTTPException(
+                    status_code=409,
+                    detail="A test-mode refund is already being processed for this duplicate payment.",
+                )
             return None
 
         items = db.scalars(select(OrderItem).where(OrderItem.order_id == order_id)).all()
@@ -1197,14 +1264,16 @@ def create_app(
                 settled = _paid_or_refunded_outcome(latest_order, latest_items)
                 if settled is not None:
                     return settled
-                msg = _attempt_duplicate_payment_refund(
+                outcome, detail_or_order = _attempt_duplicate_payment_refund(
                     db=db,
                     order=latest_order,
                     rzp_order_id=rzp_order_id,
                     rzp_payment_id=rzp_payment_id,
                     reason=f"You already own '{it.title_snapshot}'.",
                 )
-                raise HTTPException(status_code=409, detail=msg)
+                if outcome == "already_paid" and detail_or_order is not None:
+                    return _order_payload(detail_or_order, latest_items)
+                raise HTTPException(status_code=409, detail=str(detail_or_order))
 
         order.status = "paid"
         order.payment_ref = expected_ref
@@ -1221,14 +1290,16 @@ def create_app(
                 settled = _paid_or_refunded_outcome(latest_order, latest_items)
                 if settled is not None:
                     return settled
-                msg = _attempt_duplicate_payment_refund(
+                outcome, detail_or_order = _attempt_duplicate_payment_refund(
                     db=db,
                     order=latest_order,
                     rzp_order_id=rzp_order_id,
                     rzp_payment_id=rzp_payment_id,
                     reason="You already own one of these books.",
                 )
-                raise HTTPException(status_code=409, detail=msg)
+                if outcome == "already_paid" and detail_or_order is not None:
+                    return _order_payload(detail_or_order, latest_items)
+                raise HTTPException(status_code=409, detail=str(detail_or_order))
             raise HTTPException(status_code=409, detail="You already own one of these books.")
 
         return _order_payload(order, items)
