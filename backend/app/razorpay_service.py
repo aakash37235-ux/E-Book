@@ -18,6 +18,7 @@ logger = logging.getLogger("medhira.razorpay")
 RAZORPAY_API_BASE = "https://api.razorpay.com/v1"
 RAZORPAY_ORDERS_URL = f"{RAZORPAY_API_BASE}/orders"
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_]{3,100}$")
+_TEST_KEY_RE = re.compile(r"^rzp_test_[A-Za-z0-9]+$")
 
 
 class RazorpayError(RuntimeError):
@@ -29,7 +30,7 @@ def is_razorpay_configured(cfg: Settings) -> bool:
 
 
 def is_razorpay_test_key(key_id: str) -> bool:
-    return str(key_id or "").startswith("rzp_test_")
+    return bool(_TEST_KEY_RE.fullmatch(str(key_id or "").strip()))
 
 
 def _require_test_credentials(cfg: Settings) -> None:

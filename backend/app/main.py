@@ -1065,6 +1065,25 @@ def create_app(
             db.rollback()
             raise HTTPException(status_code=502, detail=str(exc))
 
+        try:
+            returned_amount = int(rzp_order.get("amount", -1))
+        except (TypeError, ValueError):
+            returned_amount = -1
+        returned_currency = str(rzp_order.get("currency") or "").upper()
+        if returned_amount != amount_paise or returned_currency != "INR":
+            db.rollback()
+            logger.error(
+                "razorpay_create_order_mismatch order=%s expected_amount=%s got_amount=%s got_currency=%s",
+                order.order_code,
+                amount_paise,
+                returned_amount,
+                returned_currency,
+            )
+            raise HTTPException(
+                status_code=502,
+                detail="Razorpay returned mismatched order details. Please try again.",
+            )
+
         order.payment_ref = str(rzp_order["id"])
         db.commit()
 
@@ -1073,7 +1092,7 @@ def create_app(
             "razorpay_order_id": order.payment_ref,
             "order_code": order.order_code,
             "amount": amount_paise,
-            "currency": str(rzp_order.get("currency") or "INR"),
+            "currency": returned_currency,
             "total_amount": total_rupees,
             "mode": "test",
             "prefill": {"name": user.name, "email": user.email},
@@ -1328,6 +1347,12 @@ def create_app(
         if order.status == "pending":
             order.status = "failed"
             db.commit()
+            safe_reason = re.sub(r"[\r\n\t]+", " ", str(payload.reason or "")).strip()[:120]
+            logger.info(
+                "razorpay_order_marked_failed order=%s reason=%s",
+                order.order_code,
+                safe_reason or "unspecified",
+            )
         return {"ok": True, "status": order.status}
 
     @app.get("/api/library")
@@ -1482,7 +1507,10 @@ def create_app(
         ).all()
         buyers_count = db.scalar(select(func.count(User.id)).where(User.role == "buyer")) or 0
         books_count = db.scalar(select(func.count(Book.id)).where(Book.is_deleted.is_(False))) or 0
-        orders_count = db.scalar(select(func.count(Order.id))) or 0
+        orders_count = db.scalar(
+            select(func.count(Order.id)).where(Order.status.in_(("sample_paid", "paid")))
+        ) or 0
+        all_orders_count = db.scalar(select(func.count(Order.id))) or 0
         reviews_count = db.scalar(select(func.count(Review.id))) or 0
         feedback_count = db.scalar(select(func.count(SellerFeedback.id))) or 0
         # Only completed orders (paid or sample_paid) count toward revenue, fee, and payouts.
@@ -1507,6 +1535,7 @@ def create_app(
                 "buyers_count": int(buyers_count),
                 "books_count": int(books_count),
                 "orders_count": int(orders_count),
+                "all_orders_count": int(all_orders_count),
                 "reviews_count": int(reviews_count),
                 "feedback_count": int(feedback_count),
             },
