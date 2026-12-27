@@ -22,7 +22,7 @@ export function Footer() {
             </span>
           </div>
           <p className="footer-note">
-            Original sample ebooks from independent Indian sellers. Built with React + Python FastAPI. No real payments are taken yet.
+            Original sample ebooks from independent Indian sellers. Built with React + Python FastAPI. Razorpay runs in test mode — no real money is charged yet.
           </p>
         </div>
         <div>
@@ -40,7 +40,7 @@ export function Footer() {
             <li><Link to="/account">Sign In / Sign Up</Link></li>
             <li><Link to="/library">My Library</Link></li>
             <li><Link to="/cart">Shopping Cart</Link></li>
-            <li><Link to="/checkout">Demo Checkout</Link></li>
+            <li><Link to="/checkout">Checkout</Link></li>
             <li><Link to="/help">Help &amp; Contact</Link></li>
           </ul>
         </div>
@@ -65,7 +65,7 @@ export function Footer() {
                 Install App
               </button>
             )}
-            <span>Zero real payments • Secure Argon2id accounts</span>
+            <span>Test-mode payments • Secure Argon2id accounts</span>
           </div>
         </div>
       </div>
