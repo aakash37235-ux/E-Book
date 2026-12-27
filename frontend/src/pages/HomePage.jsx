@@ -58,7 +58,7 @@ export function HomePage() {
               <p className="hero-eyebrow">Independent Indian E-Book Store</p>
               <h1 className="hero-title">Good reads for quiet mornings and curious minds.</h1>
               <p className="hero-subtitle">
-                Browse {books.length || 15} original sample ebooks from independent Indian sellers — read 3 free sample pages before you add a book to your library.
+                Browse {loading ? "…" : books.length} original sample ebooks from independent Indian sellers — read 3 free sample pages before you add a book to your library.
               </p>
               <div className="hero-actions">
                 <a href="#trending" className="btn btn-primary btn-lg">

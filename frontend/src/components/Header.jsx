@@ -62,7 +62,7 @@ export function Header() {
                 <path d="M3 4h2l2.2 10.6a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.5L21 8H7" />
               </svg>
               <span className="nav-cart-label">Cart</span>
-              <span className="cart-badge">{cartIds.length}</span>
+              {cartIds.length > 0 && <span className="cart-badge">{cartIds.length}</span>}
             </NavLink>
           </nav>
         </div>

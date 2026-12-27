@@ -10,8 +10,10 @@ Fixes all live-site audit issues permanently at the server layer:
 from __future__ import annotations
 
 import json
+import logging
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -19,7 +21,10 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Respo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
+
+logger = logging.getLogger("medhira.api")
 
 from app.config import (
     OTP_MAX_ATTEMPTS,
@@ -78,7 +83,6 @@ NEUTRAL_RESET_MSG = (
     "If an account exists for this email, a 6-digit OTP has been sent by email. "
     "For security, Medhira never shows an OTP or reset link on screen."
 )
-ALLOWED_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 MAX_COVER_BYTES = 2 * 1024 * 1024
 MAX_PDF_BYTES = 10 * 1024 * 1024
 
@@ -223,6 +227,38 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Owner AKASH-001 access required.")
         return user
 
+    # ---------- Simple in-memory rate limiting (per app instance) ----------
+    # Stops password/OTP guessing loops. Each attempt records a timestamp;
+    # old entries fall out of the window. Tests get a fresh limiter per app.
+
+    _rate_limit_store: dict[str, list[float]] = {}
+
+    def _check_rate_limit(key: str, max_attempts: int, window_seconds: int) -> None:
+        now = time.monotonic()
+        attempts = _rate_limit_store.setdefault(key, [])
+        attempts[:] = [t for t in attempts if now - t < window_seconds]
+        if len(attempts) >= max_attempts:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many attempts. Please try again later.",
+            )
+        attempts.append(now)
+
+    def _client_ip(request: Request) -> str:
+        return request.client.host if request.client else "unknown"
+
+    def _revoke_user_sessions(db: Session, user: User, *, except_token_digest: str | None = None) -> None:
+        active = db.scalars(
+            select(SessionToken).where(
+                SessionToken.user_id == user.id, SessionToken.revoked_at.is_(None)
+            )
+        ).all()
+        now = utcnow()
+        for s in active:
+            if except_token_digest and s.token_digest == except_token_digest:
+                continue
+            s.revoked_at = now
+
     def _safe_book_upload_path(filename: str) -> Path:
         base = cfg.upload_dir.resolve()
         candidate = (base / Path(filename).name).resolve()
@@ -250,8 +286,10 @@ def create_app(
 
     @app.get("/api/payments/razorpay/status")
     def razorpay_status():
+        # Wired to both test keys now (Issue #34 still needs the real
+        # order-creation + signature-verification flow before any payment works).
         return {
-            "configured": bool(cfg.razorpay_key_id),
+            "configured": bool(cfg.razorpay_key_id and cfg.razorpay_key_secret),
             "mode": "test",
             "message": "Razorpay test-mode checkout is tracked in Issue #34.",
         }
@@ -335,7 +373,9 @@ def create_app(
         return {"user": _serialize_user(user)}
 
     @app.post("/api/auth/signin")
-    def signin(payload: SigninRequest, response: Response, db: Session = Depends(get_db)):
+    def signin(payload: SigninRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+        # 10 attempts per IP per 15 minutes — stops sustained password guessing.
+        _check_rate_limit(f"signin:{_client_ip(request)}", 10, 900)
         ident = payload.identifier.strip()
         user = db.scalar(
             select(User).where(
@@ -365,18 +405,28 @@ def create_app(
     @app.post("/api/auth/change-password")
     def change_password(
         payload: ChangePasswordRequest,
+        request: Request,
         user: User = Depends(require_user),
         db: Session = Depends(get_db),
     ):
         if not verify_password(payload.current_password, user.password_hash):
             raise HTTPException(status_code=400, detail="Current password is incorrect.")
         user.password_hash = hash_password(payload.new_password)
+        # Revoke every other session (e.g. on a stolen device) but keep this one
+        # so the user is not signed out right after changing their own password.
+        raw = request.cookies.get(SESSION_COOKIE_NAME)
+        current_digest = sha256_digest(raw) if raw else None
+        _revoke_user_sessions(db, user, except_token_digest=current_digest)
         db.commit()
         return {"ok": True, "message": "Password updated."}
 
     @app.post("/api/auth/forgot-password")
-    def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    def forgot_password(payload: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
         email = payload.email.lower()
+        # 5 OTP requests per email per hour, 10 per IP per hour — stops the
+        # request-new-OTP loop from resetting the 5-guess limit forever.
+        _check_rate_limit(f"forgot-email:{email}", 5, 3600)
+        _check_rate_limit(f"forgot-ip:{_client_ip(request)}", 10, 3600)
         user = db.scalar(select(User).where(User.email == email))
         if user:
             # Invalidate prior active OTPs for this email
@@ -396,12 +446,22 @@ def create_app(
                 )
             )
             db.commit()
-            send_password_reset_otp(
+            sent = send_password_reset_otp(
                 to_email=email,
                 otp=otp,
                 settings=cfg,
                 enable_test_outbox=enable_test_outbox,
             )
+            if not sent:
+                # Do NOT claim success when the email never left the server
+                # (Issue #61: Resend 403 on an unverified domain). The OTP
+                # stays valid in the DB, so the user can simply ask again
+                # once email is fixed — but tell them it failed right now.
+                logger.warning("password_reset_email_failed email=%s", email)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="We could not send the reset email right now. Please try again later.",
+                )
         # Always return the exact same neutral message — NEVER return OTP or token (Issue #39)
         return {"ok": True, "message": NEUTRAL_RESET_MSG}
 
@@ -577,6 +637,39 @@ def create_app(
 
     # ---------- Validated Uploads (Cover & Protected Full PDF) ----------
 
+    async def _read_upload_capped(file: UploadFile, max_bytes: int, err_detail: str) -> bytes:
+        """Read an upload in chunks, rejecting it before it can eat memory."""
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = await file.read(64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(status_code=413, detail=err_detail)
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    def _cover_ext_from_magic(data: bytes) -> str | None:
+        """Detect a cover image from its real file header, never the client-sent type."""
+        if data.startswith(b"\xff\xd8\xff"):
+            return ".jpg"
+        if data.startswith(b"\x89PNG\r\n\x1a\n"):
+            return ".png"
+        if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return ".webp"
+        return None
+
+    def _replace_upload_file(book: Book, field: str, new_fname: str) -> None:
+        """Point a book at its new upload and delete the replaced file."""
+        old_fname = getattr(book, field)
+        setattr(book, field, new_fname)
+        if old_fname and old_fname != new_fname:
+            old_path = _safe_book_upload_path(old_fname)
+            if old_path.exists():
+                old_path.unlink(missing_ok=True)
+
     @app.post("/api/uploads/{book_id}/pdf")
     async def upload_pdf(
         book_id: str,
@@ -589,15 +682,13 @@ def create_app(
             raise HTTPException(status_code=404, detail="Book not found.")
         if book.seller_id != seller.seller_id:
             raise HTTPException(status_code=403, detail="You can only upload files for your own books.")
-        data = await file.read()
-        if len(data) > MAX_PDF_BYTES:
-            raise HTTPException(status_code=413, detail="PDF file must be 10 MB or smaller.")
+        data = await _read_upload_capped(file, MAX_PDF_BYTES, "PDF file must be 10 MB or smaller.")
         if not data.startswith(b"%PDF-"):
             raise HTTPException(status_code=400, detail="Only valid PDF files are allowed.")
         fname = f"{book.id}-{secrets.token_hex(4)}.pdf"
         path = _safe_book_upload_path(fname)
         path.write_bytes(data)
-        book.pdf_file = fname
+        _replace_upload_file(book, "pdf_file", fname)
         db.commit()
         return {"ok": True, "size": len(data)}
 
@@ -640,15 +731,13 @@ def create_app(
             raise HTTPException(status_code=404, detail="Book not found.")
         if book.seller_id != seller.seller_id:
             raise HTTPException(status_code=403, detail="You can only upload covers for your own books.")
-        ext = ALLOWED_IMAGE_TYPES.get(file.content_type or "")
+        data = await _read_upload_capped(file, MAX_COVER_BYTES, "Cover image must be 2 MB or smaller.")
+        ext = _cover_ext_from_magic(data)
         if not ext:
             raise HTTPException(status_code=400, detail="Only JPG, PNG, or WebP cover images are allowed.")
-        data = await file.read()
-        if len(data) > MAX_COVER_BYTES:
-            raise HTTPException(status_code=413, detail="Cover image must be 2 MB or smaller.")
         fname = f"cover-{book.id}-{secrets.token_hex(4)}{ext}"
         _safe_book_upload_path(fname).write_bytes(data)
-        book.cover_file = fname
+        _replace_upload_file(book, "cover_file", fname)
         db.commit()
         return {"ok": True, "size": len(data), "cover_url": f"/api/uploads/{book.id}/cover"}
 
@@ -700,8 +789,9 @@ def create_app(
         order = Order(
             order_code=f"SAMPLE-{secrets.token_hex(4).upper()}",
             buyer_id=user.id,
-            buyer_name=payload.buyer_name,
-            buyer_email=payload.buyer_email.lower(),
+            # The signed-in account is the buyer — never trust client-sent identity.
+            buyer_name=user.name,
+            buyer_email=user.email,
             buyer_address=payload.buyer_address,
             status="sample_paid",
             total_amount=total,
@@ -734,7 +824,16 @@ def create_app(
                     "seller_share_80": seller_share,
                 }
             )
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # Two simultaneous checkouts for the same book can both pass the
+            # already-owned check above; the unique library constraint stops
+            # the second one. Roll the whole order back and report it cleanly.
+            db.rollback()
+            raise HTTPException(
+                status_code=409, detail="You already own one of these books."
+            )
         return {
             "order": {
                 "order_code": order.order_code,
@@ -884,12 +983,15 @@ def create_app(
 
     @app.get("/api/owner/analytics")
     def owner_analytics(owner: User = Depends(require_owner), db: Session = Depends(get_db)):
+        # Only real sellers count here — AKASH-001 is the store owner, not a seller.
         seller_users = db.scalars(
-            select(User).where(User.role.in_(("seller", "owner")), User.seller_id.is_not(None))
+            select(User).where(User.role == "seller", User.seller_id.is_not(None))
         ).all()
         buyers_count = db.scalar(select(func.count(User.id)).where(User.role == "buyer")) or 0
         books_count = db.scalar(select(func.count(Book.id)).where(Book.is_deleted.is_(False))) or 0
         orders_count = db.scalar(select(func.count(Order.id))) or 0
+        reviews_count = db.scalar(select(func.count(Review.id))) or 0
+        feedback_count = db.scalar(select(func.count(SellerFeedback.id))) or 0
         rev_sum, comm_sum, share_sum = db.execute(
             select(
                 func.coalesce(func.sum(OrderItem.price_snapshot), 0),
@@ -907,6 +1009,8 @@ def create_app(
                 "buyers_count": int(buyers_count),
                 "books_count": int(books_count),
                 "orders_count": int(orders_count),
+                "reviews_count": int(reviews_count),
+                "feedback_count": int(feedback_count),
             },
             "sellers": [
                 {"seller_id": s.seller_id, "name": s.name, "city": s.city, "role": s.role}
@@ -1053,6 +1157,39 @@ def create_app(
             select(Book).where(Book.is_deleted.is_(False)).order_by(Book.created_at.asc(), Book.id.asc())
         ).all()
         return {"books": [_serialize_book(b, include_owner_fields=True) for b in rows]}
+
+    @app.patch("/api/owner/books/{book_id}/visibility")
+    def owner_set_book_visibility(
+        book_id: str,
+        payload: BookVisibilityRequest,
+        owner: User = Depends(require_owner),
+        db: Session = Depends(get_db),
+    ):
+        """Owner hides/unhides any seller's book. Buyers who already own it keep it."""
+        book = db.get(Book, book_id)
+        if not book or book.is_deleted:
+            raise HTTPException(status_code=404, detail="Book not found.")
+        book.is_hidden = payload.is_hidden
+        db.commit()
+        db.refresh(book)
+        return {"book": _serialize_book(book, include_owner_fields=True)}
+
+    @app.delete("/api/owner/books/{book_id}")
+    def owner_delete_book(
+        book_id: str,
+        owner: User = Depends(require_owner),
+        db: Session = Depends(get_db),
+    ):
+        """Owner removes any seller's book from the store (soft-delete, like a
+        seller deleting their own book: existing buyers keep their copy)."""
+        book = db.get(Book, book_id)
+        if not book or book.is_deleted:
+            raise HTTPException(status_code=404, detail="Book not found.")
+        book.is_deleted = True
+        book.is_hidden = True
+        _unlink_if_unused(db, book)
+        db.commit()
+        return {"ok": True}
 
     return app
 

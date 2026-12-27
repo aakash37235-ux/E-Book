@@ -1,5 +1,5 @@
 import React from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { StoreProvider } from "./context/StoreContext";
 import { Header } from "./components/Header";
 import { Footer } from "./components/Footer";
@@ -13,6 +13,18 @@ import { HelpPage } from "./pages/HelpPage";
 import { SellPage } from "./pages/SellPage";
 import { AdminPage } from "./pages/AdminPage";
 import { OwnerPage } from "./pages/OwnerPage";
+
+function NotFoundPage() {
+  return (
+    <div className="container" style={{ padding: "40px 20px" }}>
+      <div className="empty-state">
+        <h1>Page not found</h1>
+        <p>That page does not exist on Medhira.</p>
+        <Link to="/" className="btn btn-primary">Back to Home</Link>
+      </div>
+    </div>
+  );
+}
 
 export function App() {
   return (
@@ -32,6 +44,7 @@ export function App() {
             <Route path="/sell" element={<SellPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/owner" element={<OwnerPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </main>
         <Footer />

@@ -77,7 +77,7 @@ def test_health_and_seeded_books_issue_40(test_env):
     assert any(b["id"] == "b01" for b in c.get("/api/books?q=Mylapore").json()["books"])
 
 
-def test_owner_setup_argon2_hash_and_single_seller_count(test_env):
+def test_owner_setup_argon2_hash_and_seller_count(test_env):
     from app.models import User
 
     c = test_env["client"]
@@ -107,12 +107,32 @@ def test_owner_setup_argon2_hash_and_single_seller_count(test_env):
         == 409
     )
 
-    # Owner analytics counts 1 real seller (AKASH-001) and 15 manageable books
+    # Owner analytics counts only REAL sellers: 0 while only AKASH-001 exists,
+    # even though the owner manages 15 books.
     analytics = c.get("/api/owner/analytics")
     assert analytics.status_code == 200
     data = analytics.json()
-    assert data["totals"]["sellers_count"] == 1
+    assert data["totals"]["sellers_count"] == 0
     assert data["totals"]["books_count"] == 15
+    assert data["sellers"] == []
+
+    # After a real seller signs up, the count is 1 and the owner is not listed.
+    seller = _new_client(test_env["app"])
+    s = seller.post(
+        "/api/auth/seller-signup",
+        json={
+            "name": "Ravi Studio",
+            "email": "ravi-seller@example.com",
+            "password": "password123",
+            "city": "Madurai, Tamil Nadu",
+            "mobile": "9876543210",
+            "owns_rights": True,
+        },
+    )
+    assert s.status_code == 201
+    data = c.get("/api/owner/analytics").json()
+    assert data["totals"]["sellers_count"] == 1
+    assert [x["seller_id"] for x in data["sellers"]] == [s.json()["user"]["seller_id"]]
 
     my_books = c.get("/api/seller/books")
     assert my_books.status_code == 200
@@ -356,3 +376,181 @@ def test_seller_isolation_hidden_book_atomic_delete_and_checkout(test_env):
     assert rzp.status_code == 200
     assert rzp.json()["configured"] is False
     assert rzp.json()["mode"] == "test"
+
+
+def _make_plain_app(tmp_path: Path, monkeypatch, *, enable_test_outbox: bool):
+    """Build a second app instance on its own DB (e.g. with email disabled)."""
+    from app.database import Base, create_app_engine, make_session_factory
+    from app.main import create_app
+    from app.seed import seed_sample_books
+
+    db_file = tmp_path / f"plain_{enable_test_outbox}.db"
+    upload_dir = tmp_path / f"plain_uploads_{enable_test_outbox}"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    monkeypatch.setenv("UPLOAD_DIR", str(upload_dir))
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    monkeypatch.setenv("OWNER_SETUP_KEY", "")
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    engine = create_app_engine(f"sqlite:///{db_file}")
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = make_session_factory(engine)
+    with SessionLocal() as db:
+        seed_sample_books(db)
+    app = create_app(engine=engine, session_factory=SessionLocal, enable_test_outbox=enable_test_outbox)
+    return app, engine, SessionLocal, upload_dir
+
+
+def test_forgot_password_send_failure_surfaces_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Issue #61: when the reset email cannot be sent, say so (503) instead of
+    claiming it was sent. Unknown emails still get the neutral 200."""
+    app, engine, _sl, _up = _make_plain_app(tmp_path, monkeypatch, enable_test_outbox=False)
+    try:
+        c = TestClient(app)
+        c.post("/api/auth/signup", json={"name": "Priya Reader", "email": "priya@example.com", "password": "password123"})
+        failed = c.post("/api/auth/forgot-password", json={"email": "priya@example.com"})
+        assert failed.status_code == 503
+        assert "otp" not in failed.text.lower()
+        unknown = c.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
+        assert unknown.status_code == 200
+        assert unknown.json()["message"].startswith("If an account exists")
+    finally:
+        engine.dispose()
+
+
+def test_auth_rate_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Sign-in guessing and OTP re-request loops are capped (429)."""
+    app, engine, _sl, _up = _make_plain_app(tmp_path, monkeypatch, enable_test_outbox=True)
+    try:
+        c = TestClient(app)
+        for _ in range(10):
+            assert c.post("/api/auth/signin", json={"identifier": "x@example.com", "password": "wrong"}).status_code == 401
+        assert c.post("/api/auth/signin", json={"identifier": "x@example.com", "password": "wrong"}).status_code == 429
+        for _ in range(5):
+            assert c.post("/api/auth/forgot-password", json={"email": "probe@example.com"}).status_code == 200
+        assert c.post("/api/auth/forgot-password", json={"email": "probe@example.com"}).status_code == 429
+    finally:
+        engine.dispose()
+
+
+def test_change_password_revokes_other_sessions(test_env):
+    app = test_env["app"]
+    c1 = _new_client(app)
+    c2 = _new_client(app)
+    assert c1.post("/api/auth/signup", json={"name": "Priya Reader", "email": "priya@example.com", "password": "password123"}).status_code == 201
+    assert c2.post("/api/auth/signin", json={"identifier": "priya@example.com", "password": "password123"}).status_code == 200
+    assert c1.get("/api/auth/me").json()["user"] is not None
+    assert c2.get("/api/auth/me").json()["user"] is not None
+    assert c1.post("/api/auth/change-password", json={"current_password": "password123", "new_password": "newpassword123"}).status_code == 200
+    # The changer stays signed in; the other session is dead.
+    assert c1.get("/api/auth/me").json()["user"] is not None
+    assert c2.get("/api/auth/me").json()["user"] is None
+
+
+def test_upload_cover_validates_magic_bytes_and_replaces_cleanly(test_env):
+    app = test_env["app"]
+    upload_dir = test_env["upload_dir"]
+    seller = _new_client(app)
+    assert seller.post(
+        "/api/auth/seller-signup",
+        json={"name": "Asha Books", "email": "asha@example.com", "password": "password123", "city": "Chennai, Tamil Nadu", "mobile": "9876543210", "owns_rights": True},
+    ).status_code == 201
+    created = seller.post(
+        "/api/books",
+        json={"title": "Cover Test", "author": "Asha", "category": "Fiction", "shelf": "new", "language": "English", "format": "PDF", "pages": 10, "mrp": 200, "price": 150, "description": "Test.", "owns_rights": True, "sample_pages": [{"heading": "P1", "text": "T1"}]},
+    )
+    assert created.status_code == 201
+    bid = created.json()["book"]["id"]
+
+    # Fake image bytes with an image content type are rejected.
+    fake = seller.post(f"/api/uploads/{bid}/cover", files={"file": ("cover.png", b"not an image at all", "image/png")})
+    assert fake.status_code == 400
+    # Oversize cover is rejected with 413.
+    big_png = b"\x89PNG\r\n\x1a\n" + b"\x00" * (2 * 1024 * 1024)
+    big = seller.post(f"/api/uploads/{bid}/cover", files={"file": ("big.png", big_png, "image/png")})
+    assert big.status_code == 413
+    # Oversize PDF is rejected with 413.
+    big_pdf = b"%PDF-1.4\n" + b"\x00" * (10 * 1024 * 1024)
+    bigp = seller.post(f"/api/uploads/{bid}/pdf", files={"file": ("big.pdf", big_pdf, "application/pdf")})
+    assert bigp.status_code == 413
+
+    tiny_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    assert seller.post(f"/api/uploads/{bid}/cover", files={"file": ("c1.png", tiny_png, "image/png")}).status_code == 200
+    assert len(list(upload_dir.glob("cover-*"))) == 1
+    # Replacing the cover deletes the old file instead of orphaning it.
+    assert seller.post(f"/api/uploads/{bid}/cover", files={"file": ("c2.png", tiny_png, "image/png")}).status_code == 200
+    assert len(list(upload_dir.glob("cover-*"))) == 1
+
+
+def test_owner_can_hide_and_delete_any_sellers_book(test_env):
+    app = test_env["app"]
+    owner = _new_client(app)
+    seller = _new_client(app)
+    buyer = _new_client(app)
+    assert owner.post("/api/owner/setup", json={"email": "owner@example.com", "password": "throwaway-owner-123"}).status_code == 201
+    assert seller.post(
+        "/api/auth/seller-signup",
+        json={"name": "Ravi Studio", "email": "ravi@example.com", "password": "password123", "city": "Madurai, Tamil Nadu", "mobile": "9876543210", "owns_rights": True},
+    ).status_code == 201
+    created = seller.post(
+        "/api/books",
+        json={"title": "Temple Bells", "author": "Ravi", "category": "Fiction", "shelf": "new", "language": "English", "format": "PDF", "pages": 90, "mrp": 399, "price": 299, "description": "Story.", "owns_rights": True, "sample_pages": [{"heading": "P1", "text": "T1"}]},
+    )
+    assert created.status_code == 201
+    bid = created.json()["book"]["id"]
+    assert buyer.post("/api/auth/signup", json={"name": "Meera Nair", "email": "meera@example.com", "password": "password123"}).status_code == 201
+    assert buyer.post(
+        "/api/checkout/demo",
+        json={"book_ids": [bid], "buyer_name": "Meera Nair", "buyer_email": "meera@example.com", "buyer_address": "Chennai"},
+    ).status_code == 201
+
+    # Sellers cannot use the owner moderation endpoints.
+    assert seller.patch(f"/api/owner/books/{bid}/visibility", json={"is_hidden": True}).status_code == 403
+    assert seller.delete(f"/api/owner/books/{bid}").status_code == 403
+
+    # Owner hides: gone from the public store, buyer keeps it in the library.
+    assert owner.patch(f"/api/owner/books/{bid}/visibility", json={"is_hidden": True}).status_code == 200
+    assert buyer.get(f"/api/books/{bid}").status_code == 404
+    assert any(e["book"]["id"] == bid for e in buyer.get("/api/library").json()["entries"])
+    assert owner.patch(f"/api/owner/books/{bid}/visibility", json={"is_hidden": False}).status_code == 200
+    assert buyer.get(f"/api/books/{bid}").status_code == 200
+
+    # Owner deletes: gone from the store, buyer STILL keeps it in the library.
+    assert owner.delete(f"/api/owner/books/{bid}").status_code == 200
+    assert buyer.get(f"/api/books/{bid}").status_code == 404
+    assert any(e["book"]["id"] == bid for e in buyer.get("/api/library").json()["entries"])
+    assert owner.delete(f"/api/owner/books/{bid}").status_code == 404
+
+
+def test_seed_restores_deleted_sample_book(test_env):
+    c = test_env["client"]
+    assert c.post("/api/owner/setup", json={"email": "owner@example.com", "password": "throwaway-owner-123"}).status_code == 201
+    assert c.delete("/api/books/b01").status_code == 200
+    assert c.get("/api/books/b01").status_code == 404
+    from app.seed import seed_sample_books
+
+    with test_env["SessionLocal"]() as db:
+        assert seed_sample_books(db) >= 1
+    assert c.get("/api/books/b01").status_code == 200
+    assert c.get("/api/books/b01").json()["book"]["price"] == 299
+
+
+def test_settings_empty_smtp_port_falls_back(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("SMTP_PORT", "")
+    from app.config import load_settings
+
+    assert load_settings().smtp_port == 587
+    monkeypatch.setenv("SMTP_PORT", "not-a-port")
+    assert load_settings().smtp_port == 587
+
+
+def test_production_without_database_url_fails_fast(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    from app.config import load_settings
+
+    with pytest.raises(RuntimeError):
+        load_settings()

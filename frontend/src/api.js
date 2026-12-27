@@ -1,6 +1,8 @@
 /* Thin fetch helper sending HttpOnly session cookies automatically.
  * Leave VITE_API_BASE_URL empty in local dev (Vite proxy forwards /api -> 127.0.0.1:8000).
- * In production, prefer Vercel same-origin /api rewrites or set VITE_API_BASE_URL.
+ * In production, leave it empty too: Vercel's same-origin /api rewrite forwards
+ * calls to the Render backend. Do NOT point it at the Render URL directly —
+ * the SameSite session cookie is not sent on cross-site calls, so sign-in breaks.
  */
 const API_BASE = String(import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 
